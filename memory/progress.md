@@ -25,6 +25,70 @@ make test
 # harness_agent: 6 passed
 ```
 
+## 2026-06-13 — Phase 1 策略研究 Agent 完成
+
+### 已完成工作
+
+1. **创建 `agents/agent_research/` 模块**
+   - 模块结构：`task_parser.py`、`analysis.py`、`strategy_generator.py`、`artifact_builder.py`、`git_submitter.py`、`workflow.py`。
+   - 配置独立 `pyproject.toml`，以 path dependency 方式依赖 `backtest-engine` 与 `qstack`。
+
+2. **任务解析器 `TaskParser`**
+   - 支持自然语言输入，自动提取品种代码（如螺纹钢 → `SHFE.rb`）、日期区间、策略类型（seasonal/momentum/factor）。
+
+3. **分析模块 `analysis.py`**
+   - `DataLoader`：优先调用数据服务，失败时回退到 mock 数据。
+   - `SeasonalAnalyzer`：计算月度收益率分布，识别最佳做多/做空月份。
+   - `FactorAnalyzer`：预留 IC/IR 因子分析接口。
+   - `ParameterOptimizer`：调用回测引擎执行网格搜索参数优化（服务不可用时优雅降级）。
+
+4. **策略代码生成器 `StrategyGenerator`**
+   - 根据分析结果生成兼容 `backtest_engine` / qtrader 的 `strategy.py`。
+   - 已支持季节性策略与动量策略模板。
+
+5. **产物构建器 `ArtifactBuilder`**
+   - 按 SPEC FR-012 生成 `strategies/{name}/strategy.py`、`params.yaml`、`README.md`。
+   - 调用回测引擎生成 HTML 报告，将指标写回 `params.yaml`。
+
+6. **Git 提交流程 `GitSubmitter`**
+   - 使用 `gitpython` 自动创建 `feat/{strategy_name}` 分支并提交。
+   - 若设置 `GITHUB_TOKEN`，可自动调用 GitHub API 创建 Pull Request。
+
+7. **工作流编排 `ResearchWorkflow`**
+   - 串联解析 → 数据 → 分析 → 优化 → 代码生成 → 产物构建 → Git 提交 → 记忆更新。
+   - CLI 入口：`uv run python -m agents.agent_research.workflow "任务描述" --mock-data`
+
+8. **测试覆盖**
+   - `tests/test_task_parser.py`：5 个用例
+   - `tests/test_analysis.py`：3 个用例
+   - `tests/test_strategy_generator.py`：3 个用例
+   - `tests/test_artifact_builder.py`：1 个用例
+   - 共 **12 个测试全部通过**。
+
+9. **Makefile 更新**
+   - 新增 `test-research`、`lint-research`、`start-research`、`research` 命令。
+
+### 验证结果
+
+```bash
+cd /opt/dev/qstack
+make test
+# backtest_engine: 4 passed
+# harness_agent: 6 passed
+# agent_research: 12 passed
+```
+
+### 端到端示例
+
+```bash
+cd /opt/dev/qstack/agents/agent_research
+uv run python -m agents.agent_research.workflow "研究螺纹钢季节性规律，开发一条策略" --mock-data
+```
+
+产物：`/opt/dev/qstack/strategies/rb_seasonal_20260613/`
+报告：`/opt/dev/qstack/artifacts/backtest/rb_seasonal_20260613_*/report.html`
+Git 分支：`feat/rb_seasonal_20260613`
+
 ### 下一阶段
 
-进入 **Phase 1：策略研究 Agent**，实现 `agent_research` 模块，支持从任务输入生成策略产物并提交 Git PR。
+进入 **Phase 3：监控与反馈 Agent**，实现 `agent_monitor`、日终报告生成器与 `FeedbackTriggerEngine`，与研究 Agent 形成最小闭环。

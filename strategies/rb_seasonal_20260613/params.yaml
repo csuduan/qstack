@@ -1,0 +1,39 @@
+strategy:
+  name: rb_seasonal_20260613
+  version: 1.0.0
+  author: agent_research
+  created_at: '2026-06-13T11:36:39.098300'
+  status: research
+  type: seasonal
+  symbol: SHFE.rb
+parameters:
+  long_months:
+  - 11
+  - 5
+  - 9
+  short_months:
+  - 6
+  - 3
+  - 7
+  position_pct: 0.15
+  stop_loss_pct: 0.03
+  take_profit_pct: 0.05
+backtest:
+  period: 2021-06-14 ~ 2026-06-13
+  initial_capital: 1000000
+  commission: 0.0001
+  slippage: 0.0002
+  metrics:
+    sharpe: 0
+    max_drawdown: 0.0
+    win_rate: 0.0
+    profit_factor: 0
+    total_return: 0.14995500300000003
+    total_trades: 1
+  report_url: /opt/dev/qstack/artifacts/backtest/rb_seasonal_20260613_20260613_113638/report.html
+risk_check:
+  margin_usage_max: 0.45
+  single_position_max: 0.15
+  daily_loss_limit: 0.02
+  max_drawdown_observed: 0.0
+  passed: true
