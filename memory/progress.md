@@ -161,4 +161,91 @@ make monitor ARGS="--run-once --mock"
 
 ### 下一阶段
 
-进入 **Phase 2：部署 Agent 与配置中心**，实现 `agent_deploy`、review → paper → live 流水线、参数热更审批引擎与 etcd 配置中心。
+进入 **Phase 2：部署 Agent 与配置中心**，实现 `agent_deploy`、review → paper → live 流水线、参数热更审批引擎。配置中心按用户要求简化为数据库（SQLite 默认，可迁移 PostgreSQL），不再引入 etcd。
+
+## 2026-06-14 — Phase 2 部署 Agent 与数据库配置中心完成
+
+### 已完成工作
+
+1. **创建 `agents/agent_deploy/` 模块**
+   - 模块结构：`config_center.py`、`approval_engine.py`、`code_review.py`、`pipeline.py`、`workflow.py`。
+   - 配置独立 `pyproject.toml`，以 path dependency 方式依赖 `backtest-engine` 与 `qstack`。
+
+2. **数据库配置中心 `config_center.py`**
+   - 基于 SQLAlchemy，默认 SQLite，可通过 `QSTACK_CONFIG_DB_URL` 切换为 PostgreSQL。
+   - 参数版本管理：`ConfigVersion` 表记录每次参数变更。
+   - 原子切换：`StrategyConfig` 表记录当前生效版本，通过事务保证原子性。
+   - 秒级回滚：`rollback()` 可回滚到指定版本或上一个版本。
+   - 变更日志：`ConfigChangeLog` 表记录前后值、变更人、变更原因。
+   - Watch 机制：`watch()` 通过轮询模拟配置变更监听。
+
+3. **参数热更审批引擎 `approval_engine.py`**
+   - 自动审批：仓位变动 < 2%、止损变动 < 0.5%、仅启停开关变更。
+   - 人工审批：任何字段变动 > 10%、策略字段增删。
+   - 禁止修改：`api_key`、`account_id`、`max_leverage`、`broker_code`。
+
+4. **代码审查流水线 `code_review.py`**
+   - 禁止导入检查：`subprocess`、`socket`、`requests` 等。
+   - 网络请求检查：`urllib`、`http.client` 等。
+   - 接口兼容检查：策略类必须继承 `StrategyInterface`。
+   - 集成 `bandit`、`semgrep`、`ruff`（未安装时优雅降级）。
+
+5. **部署流水线 `pipeline.py`**
+   - 状态机：`REVIEW` → `PAPER_TRADE` → `LIVE` → `ROLLBACK`。
+   - 模拟盘默认 3 个交易日，支持 `--skip-paper` 直接上线。
+   - 回滚时停止 qtrader 策略并回滚配置版本。
+
+6. **工作流与 CLI `workflow.py`**
+   - 子命令：`review`、`deploy`、`rollback`、`update-params`、`get-params`、`versions`。
+   - `review`：执行代码审查并推进部署状态。
+   - `deploy`：推进 paper → live。
+   - `update-params`：审批后写入配置中心。
+
+7. **测试覆盖**
+   - `tests/test_config_center.py`：5 个用例
+   - `tests/test_approval_engine.py`：5 个用例
+   - `tests/test_code_review.py`：4 个用例
+   - `tests/test_pipeline.py`：5 个用例
+   - 共 **19 个测试全部通过**。
+
+8. **Makefile 更新**
+   - 新增 `test-deploy`、`lint-deploy`、`start-deploy`、`deploy` 命令。
+
+### 验证结果
+
+```bash
+make test
+# backtest_engine: 4 passed
+# harness_agent: 6 passed
+# agent_research: 12 passed
+# agent_monitor: 9 passed
+# agent_deploy: 19 passed
+```
+
+合计 **50 个测试全部通过**。
+
+### 端到端示例
+
+```bash
+# 审查示例策略
+make start-deploy
+
+# 部署策略
+make deploy ARGS="deploy rb_seasonal_20260613 --skip-paper"
+
+# 更新参数
+make deploy ARGS="update-params rb_seasonal_20260613 --file strategies/rb_seasonal_20260613/params.yaml --force"
+
+# 回滚
+make deploy ARGS="rollback rb_seasonal_20260613"
+```
+
+### 配置中心说明
+
+按用户要求，配置中心不再使用 etcd，改为数据库存储：
+- 默认 SQLite：`/opt/dev/qstack/artifacts/config_center.db`
+- 生产切换：设置环境变量 `QSTACK_CONFIG_DB_URL=postgresql://user:pass@host/db`
+
+### 下一阶段
+
+进入 **Phase 4：Supervisor 与审计**，实现 `agent_supervisor` 任务调度、冲突仲裁，以及审计日志 WAL、数字签名与审计报表。
