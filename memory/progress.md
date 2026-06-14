@@ -249,3 +249,104 @@ make deploy ARGS="rollback rb_seasonal_20260613"
 ### 下一阶段
 
 进入 **Phase 4：Supervisor 与审计**，实现 `agent_supervisor` 任务调度、冲突仲裁，以及审计日志 WAL、数字签名与审计报表。
+
+## 2026-06-14 — Phase 4 Supervisor 与审计完成
+
+### 已完成工作
+
+1. **创建 `agents/agent_supervisor/` 模块**
+   - 模块结构：`scheduler.py`、`arbitrator.py`、`workflow.py`。
+   - 配置独立 `pyproject.toml`，依赖 research/deploy/monitor 三个 Agent 包。
+
+2. **任务调度器 `scheduler.py`**
+   - 支持任务类型：research、deploy、monitor、audit。
+   - 支持优先级排序（P0 > P1 > P2）。
+   - 支持任务依赖关系。
+   - 支持 Cron 表达式调度（`croniter`）。
+   - 支持任务取消与状态追踪。
+
+3. **冲突仲裁器 `arbitrator.py`**
+   - 记录各 Agent 近期动作。
+   - 检测并发修改、研究与部署冲突、回滚与更新冲突。
+   - 仲裁策略：优先级（监控回滚优先）、排队（同策略串行化）。
+
+4. **Supervisor 工作流 `workflow.py`**
+   - 提交任务并记录审计日志。
+   - 单次/常驻运行模式。
+   - 写入 `memory/supervisor_state.md` 状态报告。
+
+5. **创建 `audit/` 审计模块**
+   - 模块结构：`audit_logger.py`、`auditor.py`、`cli.py`。
+   - 配置独立 `pyproject.toml`。
+
+6. **审计日志 WAL `audit_logger.py`**
+   - 追加写入 JSON Lines 格式审计日志。
+   - HMAC-SHA256 数字签名，支持单条与全量完整性校验。
+   - 可检测篡改。
+
+7. **审计维度检查 `auditor.py`**
+   - FR-044 权限合规：检测 agent_research/agent_monitor 越权操作。
+   - FR-045 决策质量：研究-部署转化率。
+   - FR-046 部署安全：检测绕过审批。
+   - FR-047 监控有效性：告警响应率。
+   - FR-048 闭环完整性：异常触发研究任务转化率。
+   - FR-049 Token 效率：Token 消耗趋势。
+   - FR-050 数据完整性：审计日志签名验证。
+   - 生成 Markdown 审计报告。
+
+8. **审计 CLI `audit/cli.py`**
+   - 子命令：`log`、`verify`、`report`。
+
+9. **测试覆盖**
+   - `agents/agent_supervisor/tests/test_scheduler.py`：4 个用例
+   - `agents/agent_supervisor/tests/test_arbitrator.py`：4 个用例
+   - `agents/agent_supervisor/tests/test_workflow.py`：2 个用例
+   - `audit/tests/test_audit_logger.py`：4 个用例
+   - `audit/tests/test_auditor.py`：5 个用例
+   - 共 **19 个测试全部通过**。
+
+10. **Makefile 更新**
+    - 新增 `test-supervisor`、`test-audit`、`lint-supervisor`、`lint-audit`、`start-supervisor`、`supervisor`、`audit` 命令。
+
+### 验证结果
+
+```bash
+make test
+# backtest_engine: 4 passed
+# harness_agent: 6 passed
+# agent_research: 12 passed
+# agent_monitor: 9 passed
+# agent_deploy: 19 passed
+# agent_supervisor: 10 passed
+# audit: 9 passed
+```
+
+合计 **69 个测试全部通过**。
+
+### 端到端示例
+
+```bash
+# 提交一个 P0 研究任务
+make supervisor ARGS="submit research --payload '{\"description\":\"回撤异常\",\"strategy_id\":\"rb_test\"}' --priority P0"
+
+# 运行 supervisor 调度
+make supervisor ARGS="run"
+
+# 生成审计报告
+make audit ARGS="report"
+
+# 验证审计日志完整性
+make audit ARGS="verify"
+```
+
+### SPEC 完成度
+
+整体功能完成度从约 **55%** 提升至约 **70%**。
+
+### 下一阶段
+
+剩余主要工作集中在基础设施与生产部署：
+- 真实数据源接入（CTP/Wind/内部数据服务）
+- Redis、TimescaleDB、Kafka/消息总线、MinIO/S3
+- Kubernetes manifests、Docker、CI/CD pipeline
+- 完善各 Agent 间的真实进程间通信（当前以模块调用 + 记忆文件为主）
