@@ -92,3 +92,73 @@ Git 分支：`feat/rb_seasonal_20260613`
 ### 下一阶段
 
 进入 **Phase 3：监控与反馈 Agent**，实现 `agent_monitor`、日终报告生成器与 `FeedbackTriggerEngine`，与研究 Agent 形成最小闭环。
+
+## 2026-06-14 — Phase 3 监控与反馈 Agent 完成
+
+### 已完成工作
+
+1. **创建 `agents/agent_monitor/` 模块**
+   - 模块结构：`metrics.py`、`collector.py`、`feedback_engine.py`、`eod_report.py`、`workflow.py`。
+   - 配置独立 `pyproject.toml`，以 path dependency 方式依赖 `backtest-engine` 与 `qstack`。
+
+2. **指标模型 `metrics.py`**
+   - 定义账户、持仓、执行、风险、系统、策略、全局快照等数据模型。
+
+3. **qtrader 采集器 `collector.py`**
+   - 使用 `QTraderClient` 轮询 qtrader Manager API：账户、持仓、订单、策略、告警。
+   - 计算保证金占用率、VaR、成交率、平均滑点等关键指标。
+   - 支持 `use_mock` 模式，便于本地测试与演示。
+
+4. **反馈触发引擎 `feedback_engine.py`**
+   - 实现 FR-039（最大回撤突破，P0，无冷却）。
+   - 实现 FR-038（实盘/回测偏差连续 5 日 > 1%，P1，冷却 7 天）。
+   - 实现 FR-040（10 日胜率低于预期 10%，P2，冷却 7 天）。
+   - 实现 FR-041（市场机制变化，P1，冷却 3 天）。
+   - 实现 FR-042（成交率连续 3 日 < 80%，P2，冷却 3 天）。
+   - 包含冷却期管理，避免同一规则频繁触发。
+
+5. **日终报告生成器 `eod_report.py`**
+   - 按 SPEC FR-037 生成 Markdown + HTML 日终报告。
+   - 包含账户概览、策略表现、成交分析、风险指标、异常事件、明日关注、反馈记录 7 个章节。
+   - 报告输出到 `/opt/dev/qstack/artifacts/reports/eod/`。
+
+6. **工作流与 CLI `workflow.py`**
+   - `run_once()`：单次监控循环。
+   - `run_daemon()`：常驻运行，按轮询间隔持续采集。
+   - 触发异常时写入 `memory/anomalies.md`。
+   - 收盘后自动生成日终报告（每天一次）。
+
+7. **测试覆盖**
+   - `tests/test_collector.py`：2 个用例
+   - `tests/test_feedback_engine.py`：5 个用例
+   - `tests/test_eod_report.py`：2 个用例
+   - 共 **9 个测试全部通过**。
+
+8. **Makefile 更新**
+   - 新增 `test-monitor`、`lint-monitor`、`start-monitor`、`monitor` 命令。
+
+### 验证结果
+
+```bash
+make test
+# backtest_engine: 4 passed
+# harness_agent: 6 passed
+# agent_research: 12 passed
+# agent_monitor: 9 passed
+```
+
+合计 **31 个测试全部通过**。
+
+### 端到端示例
+
+```bash
+# 单次监控（mock 模式）
+make start-monitor
+
+# 或带参数
+make monitor ARGS="--run-once --mock"
+```
+
+### 下一阶段
+
+进入 **Phase 2：部署 Agent 与配置中心**，实现 `agent_deploy`、review → paper → live 流水线、参数热更审批引擎与 etcd 配置中心。
