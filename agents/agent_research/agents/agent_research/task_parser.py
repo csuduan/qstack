@@ -7,7 +7,6 @@
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Optional
 
 
 @dataclass
@@ -19,11 +18,11 @@ class ResearchTask:
     raw_input: str
 
     # 解析后的关键参数
-    symbol: Optional[str] = None
-    product: Optional[str] = None
-    theme: Optional[str] = None
-    start: Optional[str] = None
-    end: Optional[str] = None
+    symbol: str | None = None
+    product: str | None = None
+    theme: str | None = None
+    start: str | None = None
+    end: str | None = None
     freq: str = "1d"
 
     # 策略偏好
@@ -31,7 +30,7 @@ class ResearchTask:
     params: dict = field(default_factory=dict)
 
     # 产物名称（未指定时自动生成）
-    strategy_name: Optional[str] = None
+    strategy_name: str | None = None
 
     # 优先级（监控触发通常为高优先级）
     priority: str = "P2"  # P0 | P1 | P2
@@ -98,7 +97,7 @@ class TaskParser:
             priority=priority,
         )
 
-    def _extract_symbol(self, text: str) -> Optional[str]:
+    def _extract_symbol(self, text: str) -> str | None:
         """从文本中提取交易代码"""
         # 匹配 "螺纹钢" -> rb, "铁矿石" -> i 等
         product_map = {
@@ -128,16 +127,16 @@ class TaskParser:
         # 直接匹配交易所代码，如 SHFE.rb、rb、RB
         pattern = r"(?:([A-Z]{2,4})\.?)?([a-zA-Z]{1,2})(\d{0,4})"
         matches = re.findall(pattern, text)
-        for exchange, product, month in matches:
+        for _exchange, product, month in matches:
             product_lower = product.lower()
             if product_lower in self.PRODUCT_EXCHANGE_MAP:
                 base = self.PRODUCT_EXCHANGE_MAP[product_lower]
                 if month:
-                    return f"{base[:base.index('.') + 1]}{product_lower}{month}"
+                    return f"{base[: base.index('.') + 1]}{product_lower}{month}"
                 return base
         return None
 
-    def _extract_product(self, symbol: Optional[str]) -> Optional[str]:
+    def _extract_product(self, symbol: str | None) -> str | None:
         """从 symbol 提取品种小写代码"""
         if not symbol:
             return None
@@ -147,7 +146,7 @@ class TaskParser:
             return "".join(c for c in parts[1] if c.isalpha()).lower()
         return "".join(c for c in symbol if c.isalpha()).lower()
 
-    def _extract_theme(self, text: str) -> Optional[str]:
+    def _extract_theme(self, text: str) -> str | None:
         """提取研究主题"""
         for theme, keywords in self.THEME_KEYWORDS.items():
             for kw in keywords:
@@ -155,7 +154,7 @@ class TaskParser:
                     return theme
         return None
 
-    def _extract_date_range(self, text: str) -> tuple[Optional[str], Optional[str]]:
+    def _extract_date_range(self, text: str) -> tuple[str | None, str | None]:
         """提取回测日期范围"""
         # 匹配 "2020-01-01 到 2025-01-01" 或 "2020~2025"
         patterns = [
@@ -179,7 +178,7 @@ class TaskParser:
         start = (self.today - timedelta(days=5 * 365)).strftime("%Y-%m-%d")
         return start, end
 
-    def _infer_strategy_type(self, text: str, theme: Optional[str]) -> str:
+    def _infer_strategy_type(self, text: str, theme: str | None) -> str:
         """推断策略类型"""
         if theme:
             return theme
@@ -189,7 +188,7 @@ class TaskParser:
             return "mean_reversion"
         return "seasonal"
 
-    def _generate_strategy_name(self, product: Optional[str], strategy_type: str, text: str) -> str:
+    def _generate_strategy_name(self, product: str | None, strategy_type: str, text: str) -> str:
         """生成策略产物名称"""
         p = product or "unknown"
         today_str = self.today.strftime("%Y%m%d")

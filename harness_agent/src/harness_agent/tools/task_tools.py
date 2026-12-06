@@ -7,7 +7,6 @@
 
 import json
 from pathlib import Path
-from typing import Optional, List
 
 from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
@@ -63,9 +62,9 @@ class TaskManager:
         """获取任务详情"""
         return self._load(tid)
 
-    def update(self, tid: int, status: str = None,
-               add_blocked_by: List[int] = None,
-               remove_blocked_by: List[int] = None) -> dict:
+    def update(
+        self, tid: int, status: str = None, add_blocked_by: list[int] = None, remove_blocked_by: list[int] = None
+    ) -> dict:
         """更新任务状态"""
         task = self._load(tid)
 
@@ -91,7 +90,7 @@ class TaskManager:
         self._save(task)
         return task
 
-    def list_all(self) -> List[dict]:
+    def list_all(self) -> list[dict]:
         """列出所有任务"""
         tasks = []
         for f in sorted(self.tasks_dir.glob("task_*.json")):
@@ -205,10 +204,14 @@ class TaskUpdateTool(BaseTool):
             },
         )
 
-    def execute(self, task_id: int, status: str = None,
-                add_blocked_by: List[int] = None,
-                remove_blocked_by: List[int] = None,
-                **kwargs) -> ToolResult:
+    def execute(
+        self,
+        task_id: int,
+        status: str = None,
+        add_blocked_by: list[int] = None,
+        remove_blocked_by: list[int] = None,
+        **kwargs,
+    ) -> ToolResult:
         try:
             task = self.manager.update(task_id, status, add_blocked_by, remove_blocked_by)
             return ToolResult(content=json.dumps(task, indent=2))

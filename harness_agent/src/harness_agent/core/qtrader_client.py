@@ -7,13 +7,14 @@ qtrader Manager REST API 客户端
 
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
 
 class QTraderError(Exception):
     """qtrader 接口错误"""
+
     pass
 
 
@@ -29,9 +30,9 @@ class QTraderClient:
 
     def __init__(
         self,
-        base_url: Optional[str] = None,
-        username: Optional[str] = None,
-        password: Optional[str] = None,
+        base_url: str | None = None,
+        username: str | None = None,
+        password: str | None = None,
         timeout: float = 30.0,
     ):
         self.base_url = (base_url or os.getenv("QTRADER_BASE_URL", "http://localhost:8000")).rstrip("/")
@@ -40,8 +41,8 @@ class QTraderClient:
         self.timeout = timeout
 
         self._client = httpx.Client(timeout=timeout)
-        self._token: Optional[str] = None
-        self._token_expires_at: Optional[datetime] = None
+        self._token: str | None = None
+        self._token_expires_at: datetime | None = None
 
     # ── 认证 ──────────────────────────────────────────────
 
@@ -76,7 +77,7 @@ class QTraderClient:
             return self._token
         return self.login()
 
-    def _headers(self) -> Dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         """构造带认证的请求头"""
         token = self._ensure_token()
         return {"Authorization": f"Bearer {token}"}
@@ -87,10 +88,10 @@ class QTraderClient:
         self,
         method: str,
         path: str,
-        params: Optional[Dict[str, Any]] = None,
-        json: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
         **kwargs,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """发送请求并解析统一响应"""
         url = f"{self.base_url}{path}" if path.startswith("/") else f"{self.base_url}/{path}"
         headers = self._headers()
@@ -112,13 +113,17 @@ class QTraderClient:
 
         return payload.get("data", {})
 
-    def _get(self, path: str, params: Optional[Dict[str, Any]] = None, **kwargs) -> Any:
+    def _get(self, path: str, params: dict[str, Any] | None = None, **kwargs) -> Any:
         return self._request("GET", path, params=params, **kwargs)
 
-    def _post(self, path: str, params: Optional[Dict[str, Any]] = None, json: Optional[Dict[str, Any]] = None, **kwargs) -> Any:
+    def _post(
+        self, path: str, params: dict[str, Any] | None = None, json: dict[str, Any] | None = None, **kwargs
+    ) -> Any:
         return self._request("POST", path, params=params, json=json, **kwargs)
 
-    def _patch(self, path: str, params: Optional[Dict[str, Any]] = None, json: Optional[Dict[str, Any]] = None, **kwargs) -> Any:
+    def _patch(
+        self, path: str, params: dict[str, Any] | None = None, json: dict[str, Any] | None = None, **kwargs
+    ) -> Any:
         return self._request("PATCH", path, params=params, json=json, **kwargs)
 
     # ── 健康检查 ─────────────────────────────────────────
@@ -133,27 +138,27 @@ class QTraderClient:
 
     # ── 系统/账户 ────────────────────────────────────────
 
-    def get_system_status(self, account_id: str) -> Dict[str, Any]:
+    def get_system_status(self, account_id: str) -> dict[str, Any]:
         return self._get("/api/system/status", params={"account_id": account_id})
 
-    def list_accounts(self) -> List[Dict[str, Any]]:
+    def list_accounts(self) -> list[dict[str, Any]]:
         return self._get("/api/account/all")
 
-    def get_account(self, account_id: str) -> Dict[str, Any]:
+    def get_account(self, account_id: str) -> dict[str, Any]:
         return self._get("/api/account", params={"account_id": account_id})
 
     # ── 持仓/订单/成交 ───────────────────────────────────
 
-    def get_positions(self, account_id: str) -> List[Dict[str, Any]]:
+    def get_positions(self, account_id: str) -> list[dict[str, Any]]:
         return self._get("/api/position", params={"account_id": account_id})
 
-    def get_orders(self, account_id: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_orders(self, account_id: str, status: str | None = None) -> list[dict[str, Any]]:
         params = {"account_id": account_id}
         if status:
             params["status"] = status
         return self._get("/api/order", params=params)
 
-    def get_trades(self, account_id: str, date: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_trades(self, account_id: str, date: str | None = None) -> list[dict[str, Any]]:
         params = {"account_id": account_id}
         if date:
             params["date"] = date
@@ -161,28 +166,28 @@ class QTraderClient:
 
     # ── 策略控制（部署）────────────────────────────────────
 
-    def list_strategies(self, account_id: str) -> List[Dict[str, Any]]:
+    def list_strategies(self, account_id: str) -> list[dict[str, Any]]:
         return self._get("/api/strategies", params={"account_id": account_id})
 
-    def get_strategy(self, account_id: str, strategy_id: str) -> Dict[str, Any]:
+    def get_strategy(self, account_id: str, strategy_id: str) -> dict[str, Any]:
         return self._get(f"/api/strategies/{strategy_id}", params={"account_id": account_id})
 
-    def get_strategy_params(self, account_id: str, strategy_id: str) -> Dict[str, Any]:
+    def get_strategy_params(self, account_id: str, strategy_id: str) -> dict[str, Any]:
         return self._get(f"/api/strategies/{strategy_id}/params", params={"account_id": account_id})
 
-    def start_strategy(self, account_id: str, strategy_id: str) -> Dict[str, Any]:
+    def start_strategy(self, account_id: str, strategy_id: str) -> dict[str, Any]:
         return self._post(f"/api/strategies/{strategy_id}/start", params={"account_id": account_id})
 
-    def stop_strategy(self, account_id: str, strategy_id: str) -> Dict[str, Any]:
+    def stop_strategy(self, account_id: str, strategy_id: str) -> dict[str, Any]:
         return self._post(f"/api/strategies/{strategy_id}/stop", params={"account_id": account_id})
 
     def update_strategy_params(
         self,
         account_id: str,
         strategy_id: str,
-        params: Dict[str, Any],
+        params: dict[str, Any],
         restart: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """更新策略内存参数；如需持久化，需配合 CSV 文件写入"""
         return self._patch(
             f"/api/strategies/{strategy_id}",
@@ -194,9 +199,9 @@ class QTraderClient:
         self,
         account_id: str,
         strategy_id: str,
-        opening_paused: Optional[bool] = None,
-        closing_paused: Optional[bool] = None,
-    ) -> Dict[str, Any]:
+        opening_paused: bool | None = None,
+        closing_paused: bool | None = None,
+    ) -> dict[str, Any]:
         body = {}
         if opening_paused is not None:
             body["opening_paused"] = opening_paused
@@ -208,30 +213,30 @@ class QTraderClient:
             json=body,
         )
 
-    def init_strategy(self, account_id: str, strategy_id: str) -> Dict[str, Any]:
+    def init_strategy(self, account_id: str, strategy_id: str) -> dict[str, Any]:
         """重新初始化策略（读取 CSV 参数）"""
         return self._post(f"/api/strategies/{strategy_id}/init", params={"account_id": account_id})
 
     # ── 告警 ─────────────────────────────────────────────
 
-    def get_alarm_stats(self, account_id: str) -> Dict[str, Any]:
+    def get_alarm_stats(self, account_id: str) -> dict[str, Any]:
         return self._get("/api/alarm/stats", params={"account_id": account_id})
 
-    def get_today_alarms(self, account_id: str) -> List[Dict[str, Any]]:
+    def get_today_alarms(self, account_id: str) -> list[dict[str, Any]]:
         return self._get("/api/alarm/today", params={"account_id": account_id})
 
     # ── 网关/交易 ────────────────────────────────────────
 
-    def connect_gateway(self, account_id: str) -> Dict[str, Any]:
+    def connect_gateway(self, account_id: str) -> dict[str, Any]:
         return self._post("/api/system/connect", params={"account_id": account_id})
 
-    def disconnect_gateway(self, account_id: str) -> Dict[str, Any]:
+    def disconnect_gateway(self, account_id: str) -> dict[str, Any]:
         return self._post("/api/system/disconnect", params={"account_id": account_id})
 
-    def pause_trading(self, account_id: str) -> Dict[str, Any]:
+    def pause_trading(self, account_id: str) -> dict[str, Any]:
         return self._post("/api/system/pause", params={"account_id": account_id})
 
-    def resume_trading(self, account_id: str) -> Dict[str, Any]:
+    def resume_trading(self, account_id: str) -> dict[str, Any]:
         return self._post("/api/system/resume", params={"account_id": account_id})
 
     # ── 资源清理 ─────────────────────────────────────────
@@ -241,7 +246,7 @@ class QTraderClient:
 
 
 # 全局默认实例
-_default_qtrader_client: Optional[QTraderClient] = None
+_default_qtrader_client: QTraderClient | None = None
 
 
 def get_qtrader_client() -> QTraderClient:

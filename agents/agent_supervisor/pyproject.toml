@@ -9,6 +9,7 @@ dependencies = [
     "agent-research",
     "agent-deploy",
     "agent-monitor",
+    "agent-bus",
     "pyyaml>=6.0",
     "croniter>=2.0.0",
 ]
@@ -22,6 +23,7 @@ dev = [
 
 [project.scripts]
 agent-supervisor = "agents.agent_supervisor.workflow:main"
+agent-supervisor-service = "agents.agent_supervisor.workflow:service_main"
 
 [build-system]
 requires = ["hatchling"]
@@ -39,6 +41,7 @@ qstack = { path = "../../harness_agent" }
 agent-research = { path = "../agent_research" }
 agent-deploy = { path = "../agent_deploy" }
 agent-monitor = { path = "../agent_monitor" }
+agent-bus = { path = "../agent_bus" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

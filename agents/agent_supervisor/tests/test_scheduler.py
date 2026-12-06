@@ -2,7 +2,7 @@
 Tests for agent_supervisor.scheduler
 """
 
-from agents.agent_supervisor.scheduler import TaskScheduler, TaskType, TaskStatus
+from agents.agent_supervisor.scheduler import TaskScheduler, TaskStatus, TaskType
 
 
 def test_schedule_and_execute():

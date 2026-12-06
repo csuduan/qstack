@@ -14,21 +14,17 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from sqlalchemy import (
-    create_engine, Column, String, Integer, DateTime, Text,
-    ForeignKey, Index, func, select, desc
-)
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
-
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String, Text, create_engine, desc, select
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
 
 
 class StrategyConfig(Base):
     """策略当前生效配置"""
+
     __tablename__ = "strategy_configs"
 
     strategy_id = Column(String(128), primary_key=True)
@@ -38,6 +34,7 @@ class StrategyConfig(Base):
 
 class ConfigVersion(Base):
     """策略参数版本"""
+
     __tablename__ = "config_versions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -47,13 +44,12 @@ class ConfigVersion(Base):
     change_reason = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.now)
 
-    __table_args__ = (
-        Index("ix_config_versions_strategy_created", "strategy_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_config_versions_strategy_created", "strategy_id", "created_at"),)
 
 
 class ConfigChangeLog(Base):
     """配置变更日志"""
+
     __tablename__ = "config_change_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -69,8 +65,9 @@ class ConfigChangeLog(Base):
 @dataclass
 class ConfigEntry:
     """配置条目（对外接口）"""
+
     strategy_id: str
-    params: Dict[str, Any]
+    params: dict[str, Any]
     version_id: int
     created_at: datetime
     changed_by: str
@@ -80,11 +77,8 @@ class ConfigEntry:
 class ConfigCenter:
     """数据库配置中心"""
 
-    def __init__(self, db_url: Optional[str] = None):
-        self.db_url = db_url or os.getenv(
-            "QSTACK_CONFIG_DB_URL",
-            "sqlite:///opt/dev/qstack/artifacts/config_center.db"
-        )
+    def __init__(self, db_url: str | None = None):
+        self.db_url = db_url or os.getenv("QSTACK_CONFIG_DB_URL", "sqlite:///opt/dev/qstack/artifacts/config_center.db")
         self.engine = create_engine(self.db_url, future=True)
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine)
@@ -92,7 +86,7 @@ class ConfigCenter:
     def set_config(
         self,
         strategy_id: str,
-        params: Dict[str, Any],
+        params: dict[str, Any],
         changed_by: str = "agent_deploy",
         change_reason: str = "",
     ) -> ConfigEntry:
@@ -149,7 +143,7 @@ class ConfigCenter:
                 change_reason=change_reason,
             )
 
-    def get_config(self, strategy_id: str) -> Optional[ConfigEntry]:
+    def get_config(self, strategy_id: str) -> ConfigEntry | None:
         """获取当前生效配置"""
         with self.Session() as session:
             current = session.get(StrategyConfig, strategy_id)
@@ -169,7 +163,7 @@ class ConfigCenter:
                 change_reason=version.change_reason,
             )
 
-    def rollback(self, strategy_id: str, target_version_id: Optional[int] = None) -> Optional[ConfigEntry]:
+    def rollback(self, strategy_id: str, target_version_id: int | None = None) -> ConfigEntry | None:
         """回滚到指定版本；未指定则回滚到上一个版本"""
         with self.Session() as session:
             current = session.get(StrategyConfig, strategy_id)
@@ -217,15 +211,19 @@ class ConfigCenter:
                 change_reason="rollback: " + target.change_reason,
             )
 
-    def list_versions(self, strategy_id: str, limit: int = 20) -> List[ConfigEntry]:
+    def list_versions(self, strategy_id: str, limit: int = 20) -> list[ConfigEntry]:
         """列出策略的历史版本"""
         with self.Session() as session:
-            versions = session.execute(
-                select(ConfigVersion)
-                .where(ConfigVersion.strategy_id == strategy_id)
-                .order_by(desc(ConfigVersion.id))
-                .limit(limit)
-            ).scalars().all()
+            versions = (
+                session.execute(
+                    select(ConfigVersion)
+                    .where(ConfigVersion.strategy_id == strategy_id)
+                    .order_by(desc(ConfigVersion.id))
+                    .limit(limit)
+                )
+                .scalars()
+                .all()
+            )
 
             return [
                 ConfigEntry(
@@ -239,15 +237,19 @@ class ConfigCenter:
                 for v in versions
             ]
 
-    def list_changes(self, strategy_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+    def list_changes(self, strategy_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """列出变更日志"""
         with self.Session() as session:
-            logs = session.execute(
-                select(ConfigChangeLog)
-                .where(ConfigChangeLog.strategy_id == strategy_id)
-                .order_by(desc(ConfigChangeLog.id))
-                .limit(limit)
-            ).scalars().all()
+            logs = (
+                session.execute(
+                    select(ConfigChangeLog)
+                    .where(ConfigChangeLog.strategy_id == strategy_id)
+                    .order_by(desc(ConfigChangeLog.id))
+                    .limit(limit)
+                )
+                .scalars()
+                .all()
+            )
 
             return [
                 {
@@ -262,9 +264,10 @@ class ConfigCenter:
                 for log in logs
             ]
 
-    def watch(self, strategy_id: str, last_version_id: int, timeout: float = 5.0) -> Optional[ConfigEntry]:
+    def watch(self, strategy_id: str, last_version_id: int, timeout: float = 5.0) -> ConfigEntry | None:
         """模拟 Watch 机制：轮询直到版本变化或超时"""
         import time
+
         start = time.time()
         while time.time() - start < timeout:
             current = self.get_config(strategy_id)

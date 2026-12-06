@@ -11,10 +11,9 @@
 
 import json
 from pathlib import Path
-from typing import Optional, Dict, Any
 
-from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 from ..core.backtest_client import BacktestEngineClient
+from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
 
 class BacktestSubmitTool(BaseTool):
@@ -33,7 +32,11 @@ class BacktestSubmitTool(BaseTool):
                 "properties": {
                     "strategy_code": {"type": "string", "description": "Strategy Python code or file path"},
                     "params": {"type": "object", "description": "Strategy parameters"},
-                    "symbols": {"type": "array", "items": {"type": "string"}, "description": "List of symbols to backtest"},
+                    "symbols": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List of symbols to backtest",
+                    },
                     "start": {"type": "string", "description": "Start date (YYYY-MM-DD)"},
                     "end": {"type": "string", "description": "End date (YYYY-MM-DD)"},
                     "freq": {"type": "string", "enum": ["tick", "1min", "5min", "1d"], "default": "1d"},
@@ -76,10 +79,7 @@ class BacktestResultTool(BaseTool):
 
     def execute(self, job_id: str, wait: bool = False, **kwargs) -> ToolResult:
         try:
-            if wait:
-                result = self.client.poll_until_complete(job_id)
-            else:
-                result = self.client.get_result(job_id)
+            result = self.client.poll_until_complete(job_id) if wait else self.client.get_result(job_id)
             return ToolResult(content=json.dumps(result, indent=2, default=str))
         except Exception as e:
             return ToolResult(content="", success=False, error=str(e))
@@ -137,8 +137,7 @@ class RiskCalcTool(BaseTool):
             },
         )
 
-    def execute(self, pnl_series: list = None, trades: list = None,
-                confidence: float = 0.95, **kwargs) -> ToolResult:
+    def execute(self, pnl_series: list = None, trades: list = None, confidence: float = 0.95, **kwargs) -> ToolResult:
         try:
             import numpy as np
 
@@ -236,6 +235,7 @@ class DataQueryTool(BaseTool):
 
     def __init__(self, data_service=None):
         from ..core.data_service import get_data_service
+
         self.data_service = data_service or get_data_service()
 
     @property

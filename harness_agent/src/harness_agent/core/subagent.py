@@ -6,10 +6,9 @@
 支持 Explore（只读）和 general-purpose（读写）两种模式
 """
 
-from typing import Dict, Callable, Optional
-from anthropic import Anthropic
+from collections.abc import Callable
 
-from .exceptions import AgentError
+from anthropic import Anthropic
 
 
 class SubagentRunner:
@@ -56,7 +55,11 @@ class SubagentRunner:
             "description": "Replace exact text in a file.",
             "input_schema": {
                 "type": "object",
-                "properties": {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}},
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_text": {"type": "string"},
+                    "new_text": {"type": "string"},
+                },
                 "required": ["path", "old_text", "new_text"],
             },
         },
@@ -65,7 +68,7 @@ class SubagentRunner:
     MAX_ROUNDS = 30
     MAX_OUTPUT = 50000
 
-    def __init__(self, client: Anthropic, model: str, tool_handlers: Dict[str, Callable]):
+    def __init__(self, client: Anthropic, model: str, tool_handlers: dict[str, Callable]):
         self.client = client
         self.model = model
         self.tool_handlers = tool_handlers
@@ -99,7 +102,8 @@ class SubagentRunner:
             try:
                 response = self.client.messages.create(
                     model=self.model,
-                    system=system_prompt or f"You are a {agent_type} subagent. Be thorough but concise in your summary.",
+                    system=system_prompt
+                    or f"You are a {agent_type} subagent. Be thorough but concise in your summary.",
                     messages=messages,
                     tools=tools,
                     max_tokens=8000,
@@ -121,16 +125,18 @@ class SubagentRunner:
                     if handler:
                         try:
                             output = handler(**block.input)
-                            output = str(output)[:self.MAX_OUTPUT]
+                            output = str(output)[: self.MAX_OUTPUT]
                         except Exception as e:
                             output = f"Error: {e}"
                     else:
                         output = f"Unknown tool: {block.name}"
-                    results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": output,
-                    })
+                    results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": output,
+                        }
+                    )
 
             messages.append({"role": "user", "content": results})
 

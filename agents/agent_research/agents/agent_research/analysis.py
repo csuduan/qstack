@@ -7,10 +7,8 @@
 - 参数优化（调用回测引擎做网格搜索）
 """
 
-import itertools
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -19,26 +17,29 @@ import pandas as pd
 @dataclass
 class SeasonalProfile:
     """季节性分析结果"""
-    monthly_returns: Dict[int, float] = field(default_factory=dict)
-    best_months: List[int] = field(default_factory=list)
-    worst_months: List[int] = field(default_factory=list)
+
+    monthly_returns: dict[int, float] = field(default_factory=dict)
+    best_months: list[int] = field(default_factory=list)
+    worst_months: list[int] = field(default_factory=list)
     report: str = ""
 
 
 @dataclass
 class FactorProfile:
     """因子分析结果（占位，后续接入真实因子）"""
-    factors: Dict[str, float] = field(default_factory=dict)
+
+    factors: dict[str, float] = field(default_factory=dict)
     report: str = ""
 
 
 @dataclass
 class OptimizationResult:
     """参数优化结果"""
-    best_params: Dict[str, Any] = field(default_factory=dict)
-    best_metrics: Dict[str, float] = field(default_factory=dict)
-    all_results: List[Dict[str, Any]] = field(default_factory=list)
-    error: Optional[str] = None
+
+    best_params: dict[str, Any] = field(default_factory=dict)
+    best_metrics: dict[str, float] = field(default_factory=dict)
+    all_results: list[dict[str, Any]] = field(default_factory=list)
+    error: str | None = None
 
 
 class DataLoader:
@@ -57,6 +58,7 @@ class DataLoader:
         if not self.use_mock:
             try:
                 from harness_agent.core.data_service import get_data_service
+
                 ds = get_data_service()
                 df = ds.get_ohlcv(symbol, start=start, end=end, freq=freq)
                 if df is not None and len(df) > 0:
@@ -76,13 +78,16 @@ class DataLoader:
             ret = np.random.normal(0.0002, 0.015)
             prices.append(prices[-1] * (1 + ret))
 
-        df = pd.DataFrame({
-            "open": prices,
-            "high": [p * (1 + abs(np.random.normal(0, 0.005))) for p in prices],
-            "low": [p * (1 - abs(np.random.normal(0, 0.005))) for p in prices],
-            "close": prices,
-            "volume": np.random.randint(10000, 100000, size=len(dates)),
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "open": prices,
+                "high": [p * (1 + abs(np.random.normal(0, 0.005))) for p in prices],
+                "low": [p * (1 - abs(np.random.normal(0, 0.005))) for p in prices],
+                "close": prices,
+                "volume": np.random.randint(10000, 100000, size=len(dates)),
+            },
+            index=dates,
+        )
         return df
 
 
@@ -120,11 +125,13 @@ class SeasonalAnalyzer:
             elif m in worst:
                 marker = " ☆ 偏空"
             report_lines.append(f"| {m:02d} | {ret:.4%}{marker} |")
-        report_lines.extend([
-            "",
-            f"最佳做多月份：{best}",
-            f"最佳做空月份：{worst}",
-        ])
+        report_lines.extend(
+            [
+                "",
+                f"最佳做多月份：{best}",
+                f"最佳做空月份：{worst}",
+            ]
+        )
 
         return SeasonalProfile(
             monthly_returns=monthly_returns,
@@ -154,7 +161,7 @@ class ParameterOptimizer:
     def optimize(
         self,
         strategy_code: str,
-        param_space: Dict[str, List[Any]],
+        param_space: dict[str, list[Any]],
         symbol: str,
         start: str,
         end: str,
@@ -179,16 +186,16 @@ class ParameterOptimizer:
                     method="grid",
                     objective=objective,
                 )
+                job_id = opt_resp.get("job_id") if opt_resp else None
+                if not job_id:
+                    return OptimizationResult()
                 result = client.poll_until_complete(job_id, interval=1.0, max_wait=300.0)
 
                 best_params = result.get("best_params") or {}
                 best_metrics = {}
                 bm = result.get("best_metrics")
                 if bm:
-                    best_metrics = {
-                        k: v for k, v in bm.items()
-                        if isinstance(v, (int, float, str))
-                    }
+                    best_metrics = {k: v for k, v in bm.items() if isinstance(v, (int, float, str))}
                 all_results = result.get("all_results") or []
 
                 return OptimizationResult(
@@ -202,7 +209,7 @@ class ParameterOptimizer:
             # 回测引擎不可用时返回空优化结果，不影响后续产物生成
             return OptimizationResult(error=str(e))
 
-    def suggest_param_space(self, strategy_type: str) -> Dict[str, List[Any]]:
+    def suggest_param_space(self, strategy_type: str) -> dict[str, list[Any]]:
         """根据策略类型推荐默认参数空间"""
         if strategy_type == "seasonal":
             return {

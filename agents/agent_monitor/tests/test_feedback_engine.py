@@ -2,10 +2,8 @@
 Tests for agent_monitor.feedback_engine
 """
 
-from datetime import datetime
-
-from agents.agent_monitor.feedback_engine import FeedbackTriggerEngine, FeedbackContext
 from agents.agent_monitor.collector import QTraderCollector
+from agents.agent_monitor.feedback_engine import FeedbackContext, FeedbackTriggerEngine
 
 
 def test_drawdown_rule():

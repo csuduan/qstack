@@ -12,7 +12,8 @@ def test_review_valid_strategy():
     with tempfile.TemporaryDirectory() as tmpdir:
         strategy_dir = Path(tmpdir)
         strategy_file = strategy_dir / "strategy.py"
-        strategy_file.write_text("""
+        strategy_file.write_text(
+            """
 from backtest_engine.core.strategy_interface import StrategyInterface, Context, Bar
 
 class TestStrategy(StrategyInterface):
@@ -21,7 +22,9 @@ class TestStrategy(StrategyInterface):
 
     def on_bar(self, ctx: Context, bar: Bar):
         pass
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
 
         reviewer = CodeReviewer()
         result = reviewer.review(strategy_dir)
@@ -38,11 +41,14 @@ def test_review_missing_strategy_file():
 def test_review_missing_interface():
     with tempfile.TemporaryDirectory() as tmpdir:
         strategy_file = Path(tmpdir) / "strategy.py"
-        strategy_file.write_text("""
+        strategy_file.write_text(
+            """
 class TestStrategy:
     def on_bar(self):
         pass
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
 
         result = CodeReviewer().review(Path(tmpdir))
         assert result.passed is False
@@ -52,7 +58,8 @@ class TestStrategy:
 def test_review_forbidden_import():
     with tempfile.TemporaryDirectory() as tmpdir:
         strategy_file = Path(tmpdir) / "strategy.py"
-        strategy_file.write_text("""
+        strategy_file.write_text(
+            """
 import subprocess
 from backtest_engine.core.strategy_interface import StrategyInterface, Context, Bar
 
@@ -61,7 +68,9 @@ class TestStrategy(StrategyInterface):
         pass
     def on_bar(self, ctx: Context, bar: Bar):
         pass
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
 
         result = CodeReviewer().review(Path(tmpdir))
         assert any("subprocess" in i.message for i in result.issues)

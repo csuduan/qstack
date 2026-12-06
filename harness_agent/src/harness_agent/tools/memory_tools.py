@@ -5,8 +5,6 @@ Manager + Tool 模式：MemoryManager 处理业务逻辑，
 MemoryReadTool / MemoryWriteTool / MemorySearchTool 提供 LLM 接口。
 """
 
-from typing import Optional
-
 from ..core.memory_manager import MemoryEntry, MemoryManager
 from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
@@ -50,14 +48,14 @@ class MemoryReadTool(BaseTool):
             },
         )
 
-    def execute(self, type: str, search: Optional[str] = None, limit: int = 50) -> ToolResult:
+    def execute(self, type: str, search: str | None = None, limit: int = 50) -> ToolResult:
         if type == "index":
             return ToolResult(self.mm.get_index_summary())
 
         text = self.mm.get_type_summary(type)
         if search:
             lines = text.split("\n")
-            filtered = [l for l in lines if search.lower() in l.lower() or l.startswith("#")]
+            filtered = [line for line in lines if search.lower() in line.lower() or line.startswith("#")]
             text = "\n".join(filtered[: limit + 5])  # +5 for headers
 
         return ToolResult(text)
@@ -115,9 +113,9 @@ class MemoryWriteTool(BaseTool):
         self,
         memory_type: str,
         content: str,
-        tags: Optional[list] = None,
+        tags: list | None = None,
         resolve: bool = False,
-        fingerprint: Optional[str] = None,
+        fingerprint: str | None = None,
     ) -> ToolResult:
         if resolve:
             if not fingerprint:
@@ -178,7 +176,7 @@ class MemorySearchTool(BaseTool):
     def execute(
         self,
         query: str,
-        memory_type: Optional[str] = None,
+        memory_type: str | None = None,
         limit: int = 10,
     ) -> ToolResult:
         results = self.mm.search(query, memory_type=memory_type, limit=limit)

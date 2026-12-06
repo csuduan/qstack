@@ -4,7 +4,7 @@ Tests for agent_supervisor.arbitrator
 
 from datetime import datetime
 
-from agents.agent_supervisor.arbitrator import ConflictArbitrator, AgentAction, ConflictType, Resolution
+from agents.agent_supervisor.arbitrator import AgentAction, ConflictArbitrator, ConflictType, Resolution
 
 
 def test_no_conflict():
@@ -43,12 +43,19 @@ def test_resolve_priority():
     arb = ConflictArbitrator()
     a1 = AgentAction(agent="agent_deploy", action="update_params", strategy_id="rb_test")
     a2 = AgentAction(agent="agent_monitor", action="rollback", strategy_id="rb_test")
-    conflict = arb.check_conflict(a2) or type("obj", (object,), {
-        "conflict_type": "rollback_vs_update",
-        "actions": [a1, a2],
-        "resolution": Resolution.PRIORITY,
-        "reason": "",
-    })()
+    conflict = (
+        arb.check_conflict(a2)
+        or type(
+            "obj",
+            (object,),
+            {
+                "conflict_type": "rollback_vs_update",
+                "actions": [a1, a2],
+                "resolution": Resolution.PRIORITY,
+                "reason": "",
+            },
+        )()
+    )
 
     chosen = arb.resolve(conflict, a2)
     assert chosen.agent == "agent_monitor"

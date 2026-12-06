@@ -5,7 +5,7 @@
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .analysis import SeasonalProfile
 
@@ -18,14 +18,12 @@ class StrategyGenerator:
         strategy_name: str,
         strategy_type: str,
         symbol: str,
-        seasonal_profile: Optional[SeasonalProfile] = None,
-        optimized_params: Optional[Dict[str, Any]] = None,
+        seasonal_profile: SeasonalProfile | None = None,
+        optimized_params: dict[str, Any] | None = None,
     ) -> str:
         """生成 strategy.py 源代码"""
         if strategy_type == "seasonal" and seasonal_profile:
-            return self._generate_seasonal_strategy(
-                strategy_name, symbol, seasonal_profile, optimized_params
-            )
+            return self._generate_seasonal_strategy(strategy_name, symbol, seasonal_profile, optimized_params)
         if strategy_type == "momentum":
             return self._generate_momentum_strategy(strategy_name, symbol, optimized_params)
 
@@ -39,7 +37,7 @@ class StrategyGenerator:
         strategy_name: str,
         symbol: str,
         profile: SeasonalProfile,
-        optimized_params: Optional[Dict[str, Any]],
+        optimized_params: dict[str, Any] | None,
     ) -> str:
         long_months = profile.best_months or [4, 5, 6]
         short_months = profile.worst_months or [1, 2, 12]
@@ -102,7 +100,7 @@ class {self._to_class_name(strategy_name)}(StrategyInterface):
         self,
         strategy_name: str,
         symbol: str,
-        optimized_params: Optional[Dict[str, Any]],
+        optimized_params: dict[str, Any] | None,
     ) -> str:
         params = optimized_params or {}
         lookback = params.get("lookback", 20)

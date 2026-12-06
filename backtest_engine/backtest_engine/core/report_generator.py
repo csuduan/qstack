@@ -5,16 +5,16 @@
 
 import base64
 import io
-from pathlib import Path
-from typing import List, Optional
 from datetime import datetime
+from pathlib import Path
 
-import numpy as np
 import matplotlib
+import numpy as np
+
 matplotlib.use("Agg")  # 无GUI环境
 import matplotlib.pyplot as plt
 
-from ..models.schemas import BacktestResult, TradeRecord, DailyPnl
+from ..models.schemas import BacktestResult, DailyPnl, TradeRecord
 
 
 class ReportGenerator:
@@ -69,7 +69,7 @@ class ReportGenerator:
         plt.close(fig)
         return img_base64
 
-    def _plot_equity_curve(self, equity_curve: List[float]) -> str:
+    def _plot_equity_curve(self, equity_curve: list[float]) -> str:
         """资金曲线图"""
         fig, ax = plt.subplots(figsize=(10, 5))
         ax.plot(equity_curve, color="#2196F3", linewidth=1.2)
@@ -80,7 +80,7 @@ class ReportGenerator:
         ax.grid(True, alpha=0.3)
         return self._fig_to_base64(fig)
 
-    def _plot_drawdown(self, equity_curve: List[float]) -> str:
+    def _plot_drawdown(self, equity_curve: list[float]) -> str:
         """回撤图"""
         arr = np.array(equity_curve)
         peak = np.maximum.accumulate(arr)
@@ -95,7 +95,7 @@ class ReportGenerator:
         ax.grid(True, alpha=0.3)
         return self._fig_to_base64(fig)
 
-    def _plot_daily_pnl(self, daily_pnls: List[DailyPnl]) -> str:
+    def _plot_daily_pnl(self, daily_pnls: list[DailyPnl]) -> str:
         """日收益柱状图"""
         pnls = [d.pnl for d in daily_pnls]
         colors = ["#4CAF50" if p >= 0 else "#F44336" for p in pnls]
@@ -109,7 +109,7 @@ class ReportGenerator:
         ax.grid(True, alpha=0.3, axis="y")
         return self._fig_to_base64(fig)
 
-    def _plot_monthly_heatmap(self, daily_pnls: List[DailyPnl]) -> Optional[str]:
+    def _plot_monthly_heatmap(self, daily_pnls: list[DailyPnl]) -> str | None:
         """月度收益热力图"""
         if not daily_pnls:
             return None
@@ -121,13 +121,13 @@ class ReportGenerator:
                 dt = datetime.strptime(d.date, "%Y-%m-%d")
                 key = (dt.year, dt.month)
                 monthly_returns[key] = monthly_returns.get(key, 0) + d.pnl
-            except:
+            except Exception:
                 pass
 
         if not monthly_returns:
             return None
 
-        years = sorted(set(k[0] for k in monthly_returns.keys()))
+        years = sorted({k[0] for k in monthly_returns})
         months = range(1, 13)
 
         data = np.zeros((len(years), 12))
@@ -139,8 +139,7 @@ class ReportGenerator:
         im = ax.imshow(data, cmap="RdYlGn", aspect="auto")
 
         ax.set_xticks(range(12))
-        ax.set_xticklabels(["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
+        ax.set_xticklabels(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
         ax.set_yticks(range(len(years)))
         ax.set_yticklabels(years)
         ax.set_title("Monthly PnL Heatmap", fontsize=14, fontweight="bold")
@@ -150,13 +149,20 @@ class ReportGenerator:
             for j in range(12):
                 val = data[i, j]
                 if val != 0:
-                    ax.text(j, i, f"{val:.0f}", ha="center", va="center",
-                           fontsize=8, color="white" if abs(val) > data.std() else "black")
+                    ax.text(
+                        j,
+                        i,
+                        f"{val:.0f}",
+                        ha="center",
+                        va="center",
+                        fontsize=8,
+                        color="white" if abs(val) > data.std() else "black",
+                    )
 
         plt.colorbar(im, ax=ax)
         return self._fig_to_base64(fig)
 
-    def _plot_trade_distribution(self, trades: List[TradeRecord]) -> str:
+    def _plot_trade_distribution(self, trades: list[TradeRecord]) -> str:
         """交易盈亏分布"""
         pnls = [t.pnl for t in trades if hasattr(t, "pnl")]
         if not pnls:
@@ -176,14 +182,18 @@ class ReportGenerator:
         # 右：盈亏饼图
         wins = sum(1 for p in pnls if p > 0)
         losses = sum(1 for p in pnls if p <= 0)
-        ax2.pie([wins, losses], labels=[f"Win ({wins})", f"Loss ({losses})"],
-                colors=["#4CAF50", "#F44336"], autopct="%1.1f%%", startangle=90)
+        ax2.pie(
+            [wins, losses],
+            labels=[f"Win ({wins})", f"Loss ({losses})"],
+            colors=["#4CAF50", "#F44336"],
+            autopct="%1.1f%%",
+            startangle=90,
+        )
         ax2.set_title("Win/Loss Ratio", fontsize=12, fontweight="bold")
 
         return self._fig_to_base64(fig)
 
-    def _build_html(self, result: BacktestResult, strategy_name: str,
-                    charts: dict) -> str:
+    def _build_html(self, result: BacktestResult, strategy_name: str, charts: dict) -> str:
         """组装 HTML 报告"""
         m = result.metrics
 

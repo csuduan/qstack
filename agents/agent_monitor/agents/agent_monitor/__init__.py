@@ -12,7 +12,7 @@ agent_monitor — 监控与反馈 Agent
     uv run python -m agents.agent_monitor.workflow  # 常驻运行
 """
 
-from .workflow import MonitorWorkflow
 from .feedback_engine import FeedbackTriggerEngine, TriggerRule
+from .workflow import MonitorWorkflow
 
 __all__ = ["MonitorWorkflow", "FeedbackTriggerEngine", "TriggerRule"]

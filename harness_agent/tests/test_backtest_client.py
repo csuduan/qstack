@@ -4,8 +4,8 @@ Tests for harness_agent.core.backtest_client
 
 from unittest import mock
 
-import pytest
 import httpx
+import pytest
 
 from harness_agent.core.backtest_client import BacktestEngineClient
 
@@ -56,9 +56,7 @@ def test_submit_backtest(client):
 def test_get_status(client):
     expected = {"job_id": "job_123", "status": "completed"}
     with mock.patch.object(client._client, "get") as mock_get:
-        mock_get.return_value = _response(
-            "GET", "http://localhost:8080/api/v1/backtest/job_123/status", json=expected
-        )
+        mock_get.return_value = _response("GET", "http://localhost:8080/api/v1/backtest/job_123/status", json=expected)
         result = client.get_status("job_123")
         assert result == expected
 
@@ -66,9 +64,21 @@ def test_get_status(client):
 def test_poll_until_complete(client):
     with mock.patch.object(client._client, "get") as mock_get:
         mock_get.side_effect = [
-            _response("GET", "http://localhost:8080/api/v1/backtest/job_123/status", json={"job_id": "job_123", "status": "running"}),
-            _response("GET", "http://localhost:8080/api/v1/backtest/job_123/status", json={"job_id": "job_123", "status": "completed"}),
-            _response("GET", "http://localhost:8080/api/v1/backtest/job_123/result", json={"job_id": "job_123", "status": "completed", "metrics": {"sharpe": 1.0}}),
+            _response(
+                "GET",
+                "http://localhost:8080/api/v1/backtest/job_123/status",
+                json={"job_id": "job_123", "status": "running"},
+            ),
+            _response(
+                "GET",
+                "http://localhost:8080/api/v1/backtest/job_123/status",
+                json={"job_id": "job_123", "status": "completed"},
+            ),
+            _response(
+                "GET",
+                "http://localhost:8080/api/v1/backtest/job_123/result",
+                json={"job_id": "job_123", "status": "completed", "metrics": {"sharpe": 1.0}},
+            ),
         ]
         result = client.poll_until_complete("job_123", interval=0.01, max_wait=1.0)
         assert result["status"] == "completed"
@@ -77,7 +87,9 @@ def test_poll_until_complete(client):
 def test_poll_timeout(client):
     with mock.patch.object(client._client, "get") as mock_get:
         mock_get.return_value = _response(
-            "GET", "http://localhost:8080/api/v1/backtest/job_123/status", json={"job_id": "job_123", "status": "running"}
+            "GET",
+            "http://localhost:8080/api/v1/backtest/job_123/status",
+            json={"job_id": "job_123", "status": "running"},
         )
         with pytest.raises(TimeoutError):
             client.poll_until_complete("job_123", interval=0.01, max_wait=0.05)

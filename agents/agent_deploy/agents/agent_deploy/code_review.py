@@ -9,11 +9,9 @@
 """
 
 import ast
-import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List
 
 
 @dataclass
@@ -28,7 +26,7 @@ class ReviewIssue:
 @dataclass
 class ReviewResult:
     passed: bool
-    issues: List[ReviewIssue] = field(default_factory=list)
+    issues: list[ReviewIssue] = field(default_factory=list)
 
 
 class CodeReviewer:
@@ -39,13 +37,13 @@ class CodeReviewer:
 
     def review(self, strategy_dir: Path) -> ReviewResult:
         """对策略目录执行完整审查"""
-        issues: List[ReviewIssue] = []
+        issues: list[ReviewIssue] = []
 
         strategy_py = strategy_dir / "strategy.py"
         if not strategy_py.exists():
-            return ReviewResult(passed=False, issues=[
-                ReviewIssue("check", "high", "strategy.py 不存在", str(strategy_dir))
-            ])
+            return ReviewResult(
+                passed=False, issues=[ReviewIssue("check", "high", "strategy.py 不存在", str(strategy_dir))]
+            )
 
         code = strategy_py.read_text(encoding="utf-8")
 
@@ -59,7 +57,7 @@ class CodeReviewer:
         high_issues = [i for i in issues if i.severity == "high"]
         return ReviewResult(passed=len(high_issues) == 0, issues=issues)
 
-    def _check_forbidden_imports(self, code: str, file: str) -> List[ReviewIssue]:
+    def _check_forbidden_imports(self, code: str, file: str) -> list[ReviewIssue]:
         """检查禁止导入"""
         forbidden = {"os.system", "subprocess", "socket", "requests"}
         issues = []
@@ -69,42 +67,46 @@ class CodeReviewer:
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         if alias.name in forbidden:
-                            issues.append(ReviewIssue(
-                                tool="security",
-                                severity="high",
-                                message=f"禁止导入: {alias.name}",
-                                file=file,
-                                line=getattr(node, "lineno", 0),
-                            ))
+                            issues.append(
+                                ReviewIssue(
+                                    tool="security",
+                                    severity="high",
+                                    message=f"禁止导入: {alias.name}",
+                                    file=file,
+                                    line=getattr(node, "lineno", 0),
+                                )
+                            )
                 elif isinstance(node, ast.ImportFrom):
                     module = node.module or ""
-                    if module in forbidden or any(
-                        f"{module}.{alias.name}" in forbidden for alias in node.names
-                    ):
-                        issues.append(ReviewIssue(
-                            tool="security",
-                            severity="high",
-                            message=f"禁止导入: {module}",
-                            file=file,
-                            line=getattr(node, "lineno", 0),
-                        ))
+                    if module in forbidden or any(f"{module}.{alias.name}" in forbidden for alias in node.names):
+                        issues.append(
+                            ReviewIssue(
+                                tool="security",
+                                severity="high",
+                                message=f"禁止导入: {module}",
+                                file=file,
+                                line=getattr(node, "lineno", 0),
+                            )
+                        )
         except SyntaxError as e:
             issues.append(ReviewIssue("syntax", "high", f"语法错误: {e}", file=file))
         return issues
 
-    def _check_network_requests(self, code: str, file: str) -> List[ReviewIssue]:
+    def _check_network_requests(self, code: str, file: str) -> list[ReviewIssue]:
         """检查网络请求"""
         issues = []
         if "urllib" in code or "http.client" in code:
-            issues.append(ReviewIssue(
-                tool="security",
-                severity="medium",
-                message="检测到可能的网络请求代码",
-                file=file,
-            ))
+            issues.append(
+                ReviewIssue(
+                    tool="security",
+                    severity="medium",
+                    message="检测到可能的网络请求代码",
+                    file=file,
+                )
+            )
         return issues
 
-    def _check_interface_compatibility(self, code: str, file: str) -> List[ReviewIssue]:
+    def _check_interface_compatibility(self, code: str, file: str) -> list[ReviewIssue]:
         """检查策略是否继承 StrategyInterface"""
         issues = []
         try:
@@ -117,18 +119,20 @@ class CodeReviewer:
                             found = True
                             break
             if not found:
-                issues.append(ReviewIssue(
-                    tool="interface",
-                    severity="high",
-                    message="策略类未继承 StrategyInterface",
-                    file=file,
-                    line=node.lineno if node else 0,
-                ))
+                issues.append(
+                    ReviewIssue(
+                        tool="interface",
+                        severity="high",
+                        message="策略类未继承 StrategyInterface",
+                        file=file,
+                        line=node.lineno if node else 0,
+                    )
+                )
         except SyntaxError as e:
             issues.append(ReviewIssue("syntax", "high", f"语法错误: {e}", file=file))
         return issues
 
-    def _run_bandit(self, file: Path) -> List[ReviewIssue]:
+    def _run_bandit(self, file: Path) -> list[ReviewIssue]:
         """运行 bandit 静态分析"""
         issues = []
         try:
@@ -140,22 +144,25 @@ class CodeReviewer:
             )
             if result.returncode != 0 and result.stdout:
                 import json
+
                 data = json.loads(result.stdout)
                 for item in data.get("results", []):
-                    issues.append(ReviewIssue(
-                        tool="bandit",
-                        severity="high" if item.get("issue_severity") == "HIGH" else "medium",
-                        message=item.get("issue_text", ""),
-                        file=item.get("filename", str(file)),
-                        line=item.get("line_number", 0),
-                    ))
+                    issues.append(
+                        ReviewIssue(
+                            tool="bandit",
+                            severity="high" if item.get("issue_severity") == "HIGH" else "medium",
+                            message=item.get("issue_text", ""),
+                            file=item.get("filename", str(file)),
+                            line=item.get("line_number", 0),
+                        )
+                    )
         except FileNotFoundError:
             issues.append(ReviewIssue("bandit", "low", "bandit 未安装，跳过检查", str(file)))
         except Exception as e:
             issues.append(ReviewIssue("bandit", "low", f"bandit 执行失败: {e}", str(file)))
         return issues
 
-    def _run_semgrep(self, file: Path) -> List[ReviewIssue]:
+    def _run_semgrep(self, file: Path) -> list[ReviewIssue]:
         """运行 semgrep 安全扫描"""
         issues = []
         try:
@@ -167,22 +174,25 @@ class CodeReviewer:
             )
             if result.stdout:
                 import json
+
                 data = json.loads(result.stdout)
                 for item in data.get("results", []):
-                    issues.append(ReviewIssue(
-                        tool="semgrep",
-                        severity="medium",
-                        message=item.get("extra", {}).get("message", ""),
-                        file=item.get("path", str(file)),
-                        line=item.get("start", {}).get("line", 0),
-                    ))
+                    issues.append(
+                        ReviewIssue(
+                            tool="semgrep",
+                            severity="medium",
+                            message=item.get("extra", {}).get("message", ""),
+                            file=item.get("path", str(file)),
+                            line=item.get("start", {}).get("line", 0),
+                        )
+                    )
         except FileNotFoundError:
             issues.append(ReviewIssue("semgrep", "low", "semgrep 未安装，跳过检查", str(file)))
         except Exception as e:
             issues.append(ReviewIssue("semgrep", "low", f"semgrep 执行失败: {e}", str(file)))
         return issues
 
-    def _run_ruff(self, file: Path) -> List[ReviewIssue]:
+    def _run_ruff(self, file: Path) -> list[ReviewIssue]:
         """运行 ruff 风格检查"""
         issues = []
         try:
@@ -195,12 +205,14 @@ class CodeReviewer:
             if result.returncode != 0:
                 for line in result.stdout.splitlines():
                     if line.strip():
-                        issues.append(ReviewIssue(
-                            tool="ruff",
-                            severity="low",
-                            message=line.strip(),
-                            file=str(file),
-                        ))
+                        issues.append(
+                            ReviewIssue(
+                                tool="ruff",
+                                severity="low",
+                                message=line.strip(),
+                                file=str(file),
+                            )
+                        )
         except FileNotFoundError:
             issues.append(ReviewIssue("ruff", "low", "ruff 未安装，跳过检查", str(file)))
         except Exception as e:

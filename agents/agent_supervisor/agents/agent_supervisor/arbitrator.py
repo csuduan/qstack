@@ -9,18 +9,17 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
-from typing import Dict, List, Optional
+from enum import StrEnum
 
 
-class ConflictType(str, Enum):
+class ConflictType(StrEnum):
     CONCURRENT_MODIFY = "concurrent_modify"
     DEPLOY_VS_RESEARCH = "deploy_vs_research"
     ROLLBACK_VS_UPDATE = "rollback_vs_update"
     RESOURCE_CONTENTION = "resource_contention"
 
 
-class Resolution(str, Enum):
+class Resolution(StrEnum):
     ALLOW = "allow"
     DENY = "deny"
     QUEUE = "queue"
@@ -30,6 +29,7 @@ class Resolution(str, Enum):
 @dataclass
 class AgentAction:
     """Agent 动作"""
+
     agent: str
     action: str
     strategy_id: str
@@ -40,8 +40,9 @@ class AgentAction:
 @dataclass
 class Conflict:
     """冲突"""
+
     conflict_type: ConflictType
-    actions: List[AgentAction]
+    actions: list[AgentAction]
     resolution: Resolution
     reason: str
 
@@ -52,20 +53,21 @@ class ConflictArbitrator:
     PRIORITY_ORDER = {"agent_supervisor": 0, "agent_monitor": 1, "agent_deploy": 2, "agent_research": 3}
 
     def __init__(self):
-        self._recent_actions: List[AgentAction] = []
+        self._recent_actions: list[AgentAction] = []
         self._max_history = 100
 
     def record_action(self, action: AgentAction):
         """记录 Agent 动作"""
         self._recent_actions.append(action)
         if len(self._recent_actions) > self._max_history:
-            self._recent_actions = self._recent_actions[-self._max_history:]
+            self._recent_actions = self._recent_actions[-self._max_history :]
 
-    def check_conflict(self, new_action: AgentAction) -> Optional[Conflict]:
+    def check_conflict(self, new_action: AgentAction) -> Conflict | None:
         """检查新动作是否引发冲突"""
         # 同一策略的并发修改
         concurrent = [
-            a for a in self._recent_actions
+            a
+            for a in self._recent_actions
             if a.strategy_id == new_action.strategy_id
             and a.agent != new_action.agent
             and (new_action.timestamp - a.timestamp).total_seconds() < 300  # 5 分钟内
@@ -119,9 +121,9 @@ class ConflictArbitrator:
         # 默认允许新动作
         return proposed_action
 
-    def get_active_strategies(self) -> Dict[str, List[AgentAction]]:
+    def get_active_strategies(self) -> dict[str, list[AgentAction]]:
         """按策略分组获取最近动作"""
-        grouped: Dict[str, List[AgentAction]] = {}
+        grouped: dict[str, list[AgentAction]] = {}
         for action in self._recent_actions:
             grouped.setdefault(action.strategy_id, []).append(action)
         return grouped

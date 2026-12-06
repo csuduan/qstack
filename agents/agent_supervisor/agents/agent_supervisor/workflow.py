@@ -8,18 +8,18 @@ agent_supervisor 工作流编排
 """
 
 import argparse
-import os
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
-from .scheduler import TaskScheduler, TaskType, TaskStatus, ScheduledTask
-from .arbitrator import ConflictArbitrator, AgentAction
+from .arbitrator import AgentAction, ConflictArbitrator
+from .process_manager import ProcessManager
+from .scheduler import ScheduledTask, TaskScheduler, TaskStatus, TaskType
 
 # 审计日志（可选依赖）
 try:
     from audit.audit_logger import AuditLogger
+
     _AUDIT_AVAILABLE = True
 except ImportError:
     _AUDIT_AVAILABLE = False
@@ -31,13 +31,15 @@ class SupervisorWorkflow:
     def __init__(
         self,
         poll_interval: int = 60,
-        state_file: Optional[Path] = None,
+        state_file: Path | None = None,
+        process_manager: ProcessManager | None = None,
     ):
         self.scheduler = TaskScheduler()
         self.arbitrator = ConflictArbitrator()
         self.poll_interval = poll_interval
         self.state_file = state_file or Path("/opt/dev/qstack/memory/supervisor_state.md")
         self.audit_logger = AuditLogger() if _AUDIT_AVAILABLE else None
+        self.process_manager = process_manager
         self._register_handlers()
 
     def _register_handlers(self):
@@ -71,7 +73,7 @@ class SupervisorWorkflow:
         task_type: TaskType,
         payload: dict,
         priority: str = "P2",
-        dependencies: Optional[list] = None,
+        dependencies: list | None = None,
     ) -> ScheduledTask:
         """提交新任务"""
         action = AgentAction(
@@ -112,16 +114,27 @@ class SupervisorWorkflow:
     def run_daemon(self):
         """常驻运行"""
         print(f"[{datetime.now()}] agent_supervisor 启动")
-        while True:
-            try:
-                results = self.run_once()
-                if results:
-                    for task in results:
-                        print(f"[{datetime.now()}] {task.task_id} {task.task_type.value} -> {task.status.value}")
-                self._write_state()
-            except Exception as e:
-                print(f"[{datetime.now()}] supervisor 异常: {e}")
-            time.sleep(self.poll_interval)
+
+        if self.process_manager:
+            self.process_manager.start("monitor", daemon=True)
+            self.process_manager.start_watch_loop()
+            print(f"[{datetime.now()}] monitor 进程已启动")
+
+        try:
+            while True:
+                try:
+                    results = self.run_once()
+                    if results:
+                        for task in results:
+                            print(f"[{datetime.now()}] {task.task_id} {task.task_type.value} -> {task.status.value}")
+                    self._write_state()
+                except Exception as e:
+                    print(f"[{datetime.now()}] supervisor 异常: {e}")
+                time.sleep(self.poll_interval)
+        finally:
+            if self.process_manager:
+                self.process_manager.stop_all()
+                print(f"[{datetime.now()}] 所有子进程已停止")
 
     def _write_state(self):
         """写入 supervisor 状态到记忆文件"""
@@ -135,7 +148,9 @@ class SupervisorWorkflow:
         ]
         for task in self.scheduler.list_tasks():
             result = (task.result or task.error or "")[:30]
-            lines.append(f"| {task.task_id} | {task.task_type.value} | {task.priority} | {task.status.value} | {result} |")
+            lines.append(
+                f"| {task.task_id} | {task.task_type.value} | {task.priority} | {task.status.value} | {result} |"
+            )
 
         lines.extend(["", "## 活跃策略", ""])
         for strategy_id, actions in self.arbitrator.get_active_strategies().items():
@@ -147,12 +162,24 @@ class SupervisorWorkflow:
     def get_status(self) -> dict:
         """获取当前状态"""
         return {
-            "tasks": {
-                status.value: len(self.scheduler.list_tasks(status))
-                for status in TaskStatus
-            },
+            "tasks": {status.value: len(self.scheduler.list_tasks(status)) for status in TaskStatus},
             "active_strategies": len(self.arbitrator.get_active_strategies()),
         }
+
+
+def service_main():
+    """Supervisor 服务入口：启动子进程管理并常驻运行。"""
+    parser = argparse.ArgumentParser(description="agent_supervisor 服务入口")
+    parser.add_argument("--poll-interval", type=int, default=60, help="调度轮询间隔（秒）")
+    parser.add_argument("--project-root", default="/opt/dev/qstack", help="项目根目录")
+    args = parser.parse_args()
+
+    process_manager = ProcessManager(project_root=Path(args.project_root))
+    workflow = SupervisorWorkflow(
+        poll_interval=args.poll_interval,
+        process_manager=process_manager,
+    )
+    workflow.run_daemon()
 
 
 def main():
@@ -162,7 +189,7 @@ def main():
     run_parser = subparsers.add_parser("run", help="运行一次调度循环")
     run_parser.add_argument("--daemon", action="store_true", help="常驻运行")
 
-    status_parser = subparsers.add_parser("status", help="查看状态")
+    subparsers.add_parser("status", help="查看状态")
 
     submit_parser = subparsers.add_parser("submit", help="提交任务")
     submit_parser.add_argument("type", choices=["research", "deploy", "monitor", "audit"])
@@ -188,6 +215,7 @@ def main():
 
     elif args.command == "submit":
         import json
+
         task = workflow.submit_task(
             TaskType(args.type),
             json.loads(args.payload),
@@ -198,4 +226,5 @@ def main():
 
 if __name__ == "__main__":
     import yaml  # noqa: F401
+
     main()

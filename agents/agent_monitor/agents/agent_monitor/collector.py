@@ -5,15 +5,21 @@ qtrader 指标采集器
 支持 mock 模式，便于本地开发与测试。
 """
 
+import contextlib
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 
 from .metrics import (
-    AccountMetrics, PositionMetrics, ExecutionMetrics,
-    RiskMetrics, SystemMetrics, StrategyMetrics, Snapshot,
+    AccountMetrics,
+    ExecutionMetrics,
+    PositionMetrics,
+    RiskMetrics,
+    Snapshot,
+    StrategyMetrics,
+    SystemMetrics,
 )
 
 
@@ -22,25 +28,26 @@ class QTraderCollector:
 
     def __init__(
         self,
-        account_id: Optional[str] = None,
-        base_url: Optional[str] = None,
+        account_id: str | None = None,
+        base_url: str | None = None,
         use_mock: bool = False,
     ):
         self.account_id = account_id or os.getenv("QTRADER_ACCOUNT_ID", "default")
         self.use_mock = use_mock
-        self._client: Optional[Any] = None
+        self._client: Any | None = None
         self._base_url = base_url
 
         if not use_mock:
             try:
                 from harness_agent.core.qtrader_client import QTraderClient
+
                 self._client = QTraderClient(base_url=base_url) if base_url else QTraderClient()
             except Exception:
                 self.use_mock = True
 
         # 用于计算日收益的历史权益
-        self._last_equity: Optional[float] = None
-        self._last_equity_time: Optional[datetime] = None
+        self._last_equity: float | None = None
+        self._last_equity_time: datetime | None = None
 
     def collect(self) -> Snapshot:
         """采集一次完整快照"""
@@ -54,6 +61,7 @@ class QTraderCollector:
 
     def _collect_from_qtrader(self) -> Snapshot:
         from harness_agent.core.qtrader_client import QTraderClient
+
         client: QTraderClient = self._client
 
         snapshot = Snapshot()
@@ -63,54 +71,47 @@ class QTraderCollector:
         snapshot.system.qtrader_healthy = client.health_check()
 
         # 账户
-        try:
+        with contextlib.suppress(Exception):
             account_data = client.get_account(self.account_id)
             snapshot.account = self._parse_account(account_data)
-        except Exception:
-            pass
 
         # 持仓
-        try:
+        with contextlib.suppress(Exception):
             positions_data = client.get_positions(self.account_id)
             snapshot.positions = [self._parse_position(p) for p in positions_data]
-        except Exception:
-            pass
 
         # 订单与执行
-        try:
+        with contextlib.suppress(Exception):
             orders_data = client.get_orders(self.account_id)
             snapshot.execution = self._parse_execution(orders_data)
-        except Exception:
-            pass
 
         # 策略
-        try:
+        with contextlib.suppress(Exception):
             strategies_data = client.list_strategies(self.account_id)
             snapshot.strategies = [self._parse_strategy(s) for s in strategies_data]
-        except Exception:
-            pass
 
         # 告警
-        try:
+        with contextlib.suppress(Exception):
             snapshot.alarms = client.get_today_alarms(self.account_id)
-        except Exception:
-            pass
 
         # 风险指标
         snapshot.risk = self._calculate_risk(snapshot)
 
         return snapshot
 
-    def _parse_account(self, data: Dict[str, Any]) -> AccountMetrics:
+    def _parse_account(self, data: dict[str, Any]) -> AccountMetrics:
         equity = float(data.get("equity", 0) or 0)
         cash = float(data.get("cash", 0) or 0)
         margin = float(data.get("margin_used", 0) or 0)
 
         daily_pnl = 0.0
         now = datetime.now()
-        if self._last_equity is not None and self._last_equity_time is not None:
-            if now - self._last_equity_time < timedelta(hours=25):
-                daily_pnl = equity - self._last_equity
+        if (
+            self._last_equity is not None
+            and self._last_equity_time is not None
+            and now - self._last_equity_time < timedelta(hours=25)
+        ):
+            daily_pnl = equity - self._last_equity
 
         self._last_equity = equity
         self._last_equity_time = now
@@ -126,7 +127,7 @@ class QTraderCollector:
             total_pnl=float(data.get("total_pnl", 0) or 0),
         )
 
-    def _parse_position(self, data: Dict[str, Any]) -> PositionMetrics:
+    def _parse_position(self, data: dict[str, Any]) -> PositionMetrics:
         size = float(data.get("size", 0) or 0)
         avg_price = float(data.get("avg_price", 0) or 0)
         market_price = float(data.get("market_price", avg_price) or avg_price)
@@ -142,7 +143,7 @@ class QTraderCollector:
             margin_usage=float(data.get("margin", 0) or 0),
         )
 
-    def _parse_execution(self, orders: List[Dict[str, Any]]) -> ExecutionMetrics:
+    def _parse_execution(self, orders: list[dict[str, Any]]) -> ExecutionMetrics:
         total = len(orders)
         filled = sum(1 for o in orders if o.get("status") == "FILLED")
         partial = sum(1 for o in orders if o.get("status") == "PARTIAL")
@@ -168,7 +169,7 @@ class QTraderCollector:
             avg_slippage=float(np.mean(slippages)) if slippages else 0.0,
         )
 
-    def _parse_strategy(self, data: Dict[str, Any]) -> StrategyMetrics:
+    def _parse_strategy(self, data: dict[str, Any]) -> StrategyMetrics:
         return StrategyMetrics(
             strategy_id=data.get("id", data.get("strategy_id", "unknown")),
             status=data.get("status", "unknown"),
@@ -204,13 +205,15 @@ class QTraderCollector:
         cash = 500_000.0
         margin = 100_000.0
 
-        if self._last_equity is not None and self._last_equity_time is not None:
-            if now - self._last_equity_time < timedelta(hours=25):
-                daily_pnl = equity - self._last_equity
-            else:
-                daily_pnl = 0.0
-        else:
-            daily_pnl = 0.0
+        daily_pnl = (
+            equity - self._last_equity
+            if (
+                self._last_equity is not None
+                and self._last_equity_time is not None
+                and now - self._last_equity_time < timedelta(hours=25)
+            )
+            else 0.0
+        )
 
         self._last_equity = equity
         self._last_equity_time = now
@@ -253,7 +256,13 @@ class QTraderCollector:
                 memory_usage_mb=512.0,
             ),
             strategies=[
-                StrategyMetrics(strategy_id="rb_seasonal_20260613", status="live", daily_pnl=2000.0, total_pnl=15000.0, trades_count=3),
+                StrategyMetrics(
+                    strategy_id="rb_seasonal_20260613",
+                    status="live",
+                    daily_pnl=2000.0,
+                    total_pnl=15000.0,
+                    trades_count=3,
+                ),
             ],
             alarms=[],
         )

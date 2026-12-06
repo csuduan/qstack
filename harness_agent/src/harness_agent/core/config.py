@@ -5,6 +5,7 @@ Harness Agent 配置模块
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
@@ -24,10 +25,10 @@ DEFAULT_MAX_TOKENS = 8000
 ESCALATED_MAX_TOKENS = 16000
 
 # ── 上下文管理 ────────────────────────────────────────────
-TOKEN_THRESHOLD = 100000          # 触发自动压缩的 token 阈值
-CONTEXT_LIMIT = 50000             # 上下文上限
-KEEP_RECENT_TOOL_RESULTS = 3      # 保留最近工具结果数量
-PERSIST_THRESHOLD = 30000         # 持久化阈值
+TOKEN_THRESHOLD = 100000  # 触发自动压缩的 token 阈值
+CONTEXT_LIMIT = 50000  # 上下文上限
+KEEP_RECENT_TOOL_RESULTS = 3  # 保留最近工具结果数量
+PERSIST_THRESHOLD = 30000  # 持久化阈值
 
 # ── 错误恢复 ──────────────────────────────────────────────
 MAX_RETRIES = 3
@@ -48,8 +49,8 @@ MEMORY_MAX_INDEX_LINES = 200
 MEMORY_PROGRESS_HALF_LIFE_DAYS = 7
 
 # ── 轮询配置 ──────────────────────────────────────────────
-POLL_INTERVAL = 5                 # 队友状态轮询间隔（秒）
-IDLE_TIMEOUT = 60                 # 空闲超时（秒）
+POLL_INTERVAL = 5  # 队友状态轮询间隔（秒）
+IDLE_TIMEOUT = 60  # 空闲超时（秒）
 
 # ── Agent 角色定义 ────────────────────────────────────────
 AGENT_NAME = "qstack"

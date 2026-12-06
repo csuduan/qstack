@@ -2,9 +2,9 @@
 消息/团队协作工具
 """
 
-from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
-from ..core.message_bus import MessageBus, Message
+from ..core.message_bus import Message, MessageBus
 from ..core.team_manager import TeamManager
+from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
 
 class SendMessageTool(BaseTool):

@@ -9,15 +9,13 @@
 """
 
 import os
-import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from enum import Enum
-from pathlib import Path
-from typing import Any, Dict, Optional
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
 
 
-class DeployStage(str, Enum):
+class DeployStage(StrEnum):
     REVIEW = "review"
     PAPER_TRADE = "paper_trade"
     LIVE = "live"
@@ -29,12 +27,12 @@ class DeploymentState:
     strategy_id: str
     stage: DeployStage
     review_passed: bool = False
-    paper_start_time: Optional[datetime] = None
+    paper_start_time: datetime | None = None
     paper_days_required: int = 3
     paper_days_elapsed: int = 0
-    live_start_time: Optional[datetime] = None
-    error: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    live_start_time: datetime | None = None
+    error: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class DeploymentPipeline:
@@ -43,15 +41,15 @@ class DeploymentPipeline:
     def __init__(
         self,
         paper_trade_days: int = 3,
-        qtrader_client: Optional[Any] = None,
-        config_center: Optional[Any] = None,
+        qtrader_client: Any | None = None,
+        config_center: Any | None = None,
     ):
         self.paper_trade_days = paper_trade_days
         self.qtrader_client = qtrader_client
         self.config_center = config_center
-        self._states: Dict[str, DeploymentState] = {}
+        self._states: dict[str, DeploymentState] = {}
 
-    def get_state(self, strategy_id: str) -> Optional[DeploymentState]:
+    def get_state(self, strategy_id: str) -> DeploymentState | None:
         return self._states.get(strategy_id)
 
     def start_review(self, strategy_id: str) -> DeploymentState:
@@ -62,7 +60,7 @@ class DeploymentPipeline:
         self._states[strategy_id] = state
         return state
 
-    def complete_review(self, strategy_id: str, passed: bool, error: Optional[str] = None) -> DeploymentState:
+    def complete_review(self, strategy_id: str, passed: bool, error: str | None = None) -> DeploymentState:
         state = self._get_or_create(strategy_id)
         state.review_passed = passed
         if not passed:
@@ -146,7 +144,7 @@ class DeploymentPipeline:
             )
         return self._states[strategy_id]
 
-    def load_state(self, data: Dict[str, Any]) -> DeploymentState:
+    def load_state(self, data: dict[str, Any]) -> DeploymentState:
         """从 dict 加载状态"""
         state = DeploymentState(
             strategy_id=data["strategy_id"],
@@ -162,7 +160,7 @@ class DeploymentPipeline:
         self._states[state.strategy_id] = state
         return state
 
-    def dump_state(self, strategy_id: str) -> Dict[str, Any]:
+    def dump_state(self, strategy_id: str) -> dict[str, Any]:
         state = self._get_or_create(strategy_id)
         return {
             "strategy_id": state.strategy_id,

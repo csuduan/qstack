@@ -5,8 +5,7 @@ Todo 管理工具
 提供轻量级的待办事项追踪，适合当前会话内的快速任务管理
 """
 
-from dataclasses import dataclass, field
-from typing import List, Optional
+from dataclasses import dataclass
 
 from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
@@ -22,9 +21,9 @@ class TodoManager:
     """Todo 状态管理器（内存中）"""
 
     def __init__(self):
-        self.items: List[TodoItem] = []
+        self.items: list[TodoItem] = []
 
-    def update(self, items_data: List[dict]) -> str:
+    def update(self, items_data: list[dict]) -> str:
         """
         批量更新 todo 列表
 
@@ -51,11 +50,13 @@ class TodoManager:
             if status == "in_progress":
                 in_progress_count += 1
 
-            validated.append(TodoItem(
-                content=content,
-                status=status,
-                active_form=active_form,
-            ))
+            validated.append(
+                TodoItem(
+                    content=content,
+                    status=status,
+                    active_form=active_form,
+                )
+            )
 
         if len(validated) > 20:
             raise ValueError("Max 20 todos")
@@ -120,7 +121,7 @@ class TodoTool(BaseTool):
             },
         )
 
-    def execute(self, items: List[dict], **kwargs) -> ToolResult:
+    def execute(self, items: list[dict], **kwargs) -> ToolResult:
         try:
             result = self.manager.update(items)
             return ToolResult(content=result)

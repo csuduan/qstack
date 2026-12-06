@@ -11,39 +11,36 @@ SPEC FR-037 要求收盘后 30 分钟内自动生成报告，包含：
 7. 反馈记录
 """
 
-import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
 
-import yaml
-
-from .metrics import Snapshot
 from .feedback_engine import TriggerEvent
+from .metrics import Snapshot
 
 
 @dataclass
 class EodReport:
     """日终报告"""
+
     date: str
     markdown: str
     html: str
-    file_path: Optional[Path] = None
+    file_path: Path | None = None
 
 
 class EodReportGenerator:
     """日终报告生成器"""
 
-    def __init__(self, output_dir: Optional[Path] = None):
+    def __init__(self, output_dir: Path | None = None):
         self.output_dir = output_dir or Path("/opt/dev/qstack/artifacts/reports/eod")
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def generate(
         self,
         snapshot: Snapshot,
-        history: List[Snapshot],
-        events: List[TriggerEvent],
+        history: list[Snapshot],
+        events: list[TriggerEvent],
     ) -> EodReport:
         """生成日终报告"""
         date_str = snapshot.timestamp.strftime("%Y-%m-%d")
@@ -61,8 +58,8 @@ class EodReportGenerator:
     def _build_markdown(
         self,
         snapshot: Snapshot,
-        history: List[Snapshot],
-        events: List[TriggerEvent],
+        history: list[Snapshot],
+        events: list[TriggerEvent],
         date_str: str,
     ) -> str:
         lines = [
@@ -76,13 +73,15 @@ class EodReportGenerator:
 
         if snapshot.account:
             acc = snapshot.account
-            lines.extend([
-                f"- 总资产: {acc.total_assets:,.2f}",
-                f"- 当日盈亏: {acc.daily_pnl:+,.2f}",
-                f"- 保证金占用: {acc.margin_used:,.2f}",
-                f"- 可用资金: {acc.available:,.2f}",
-                f"- 累计盈亏: {acc.total_pnl:+,.2f}",
-            ])
+            lines.extend(
+                [
+                    f"- 总资产: {acc.total_assets:,.2f}",
+                    f"- 当日盈亏: {acc.daily_pnl:+,.2f}",
+                    f"- 保证金占用: {acc.margin_used:,.2f}",
+                    f"- 可用资金: {acc.available:,.2f}",
+                    f"- 累计盈亏: {acc.total_pnl:+,.2f}",
+                ]
+            )
         else:
             lines.append("- 暂无账户数据")
 
@@ -91,29 +90,35 @@ class EodReportGenerator:
             lines.append("| 策略 | 状态 | 当日盈亏 | 累计盈亏 | 交易次数 |")
             lines.append("|------|------|---------|---------|---------|")
             for s in snapshot.strategies:
-                lines.append(f"| {s.strategy_id} | {s.status} | {s.daily_pnl:+,.2f} | {s.total_pnl:+,.2f} | {s.trades_count} |")
+                lines.append(
+                    f"| {s.strategy_id} | {s.status} | {s.daily_pnl:+,.2f} | {s.total_pnl:+,.2f} | {s.trades_count} |"
+                )
         else:
             lines.append("- 暂无策略数据")
 
         lines.extend(["", "## 3. 成交分析", ""])
         exec_m = snapshot.execution
-        lines.extend([
-            f"- 总指令数: {exec_m.total_orders}",
-            f"- 成交率: {exec_m.fill_rate:.2%}",
-            f"- 完全成交: {exec_m.filled_orders}",
-            f"- 部分成交: {exec_m.partial_orders}",
-            f"- 已撤单: {exec_m.cancelled_orders}",
-            f"- 平均滑点: {exec_m.avg_slippage:.4%}",
-        ])
+        lines.extend(
+            [
+                f"- 总指令数: {exec_m.total_orders}",
+                f"- 成交率: {exec_m.fill_rate:.2%}",
+                f"- 完全成交: {exec_m.filled_orders}",
+                f"- 部分成交: {exec_m.partial_orders}",
+                f"- 已撤单: {exec_m.cancelled_orders}",
+                f"- 平均滑点: {exec_m.avg_slippage:.4%}",
+            ]
+        )
 
         lines.extend(["", "## 4. 风险指标", ""])
         risk = snapshot.risk
-        lines.extend([
-            f"- 最大回撤: {risk.max_drawdown:.2%}",
-            f"- VaR(95%): {risk.var_95:,.2f}",
-            f"- 保证金占用率: {risk.margin_usage_rate:.2%}",
-            f"- 当日亏损: {risk.daily_loss:,.2f}",
-        ])
+        lines.extend(
+            [
+                f"- 最大回撤: {risk.max_drawdown:.2%}",
+                f"- VaR(95%): {risk.var_95:,.2f}",
+                f"- 保证金占用率: {risk.margin_usage_rate:.2%}",
+                f"- 当日亏损: {risk.daily_loss:,.2f}",
+            ]
+        )
 
         lines.extend(["", "## 5. 异常事件", ""])
         if events:
@@ -139,8 +144,8 @@ class EodReportGenerator:
     def _build_html(
         self,
         snapshot: Snapshot,
-        history: List[Snapshot],
-        events: List[TriggerEvent],
+        history: list[Snapshot],
+        events: list[TriggerEvent],
         date_str: str,
     ) -> str:
         md = self._build_markdown(snapshot, history, events, date_str)

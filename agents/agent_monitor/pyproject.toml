@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "backtest-engine",
     "qstack",
+    "agent-bus",
     "pyyaml>=6.0",
     "numpy>=1.26.0",
 ]
@@ -19,6 +20,7 @@ dev = [
 
 [project.scripts]
 agent-monitor = "agents.agent_monitor.workflow:main"
+agent-monitor-service = "agents.agent_monitor.workflow:service_main"
 
 [build-system]
 requires = ["hatchling"]
@@ -33,6 +35,7 @@ package = true
 [tool.uv.sources]
 backtest-engine = { path = "../../backtest_engine" }
 qstack = { path = "../../harness_agent" }
+agent-bus = { path = "../agent_bus" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

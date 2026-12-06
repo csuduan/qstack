@@ -5,6 +5,7 @@ Run: python -m backtest_engine
 """
 
 import uvicorn
+
 from backtest_engine.api.service import app
 
 if __name__ == "__main__":

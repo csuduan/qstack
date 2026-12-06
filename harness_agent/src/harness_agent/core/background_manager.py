@@ -5,28 +5,30 @@
 将耗时命令放到后台线程执行，通过消息队列通知主循环
 """
 
-import uuid
+import contextlib
 import subprocess
 import threading
-from queue import Queue
-from pathlib import Path
-from dataclasses import dataclass, field
-from typing import Dict, Optional, Callable
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
+from queue import Queue
 
 
 @dataclass
 class BackgroundTask:
     """后台任务对象"""
+
     task_id: str
     command: str
     status: str = "running"  # running | completed | error | cancelled
     result: str = ""
     created_at: str = ""
-    completed_at: Optional[str] = None
+    completed_at: str | None = None
     stdout: str = ""
     stderr: str = ""
-    returncode: Optional[int] = None
+    returncode: int | None = None
 
     def __post_init__(self):
         if not self.created_at:
@@ -42,7 +44,7 @@ class BackgroundManager:
     def __init__(self, workdir: Path, max_tasks: int = 10):
         self.workdir = workdir
         self.max_tasks = max_tasks
-        self.tasks: Dict[str, BackgroundTask] = {}
+        self.tasks: dict[str, BackgroundTask] = {}
         self.notifications: Queue = Queue()
         self._lock = threading.Lock()
 
@@ -50,7 +52,7 @@ class BackgroundManager:
         self,
         command: str,
         timeout: int = 300,
-        callback: Optional[Callable[[BackgroundTask], None]] = None,
+        callback: Callable[[BackgroundTask], None] | None = None,
     ) -> str:
         """
         提交后台任务
@@ -66,10 +68,7 @@ class BackgroundManager:
         with self._lock:
             if len(self.tasks) >= self.max_tasks:
                 # 清理已完成的任务
-                self.tasks = {
-                    k: v for k, v in self.tasks.items()
-                    if v.status == "running"
-                }
+                self.tasks = {k: v for k, v in self.tasks.items() if v.status == "running"}
             if len(self.tasks) >= self.max_tasks:
                 raise RuntimeError(f"Max {self.max_tasks} concurrent background tasks")
 
@@ -92,7 +91,7 @@ class BackgroundManager:
         task_id: str,
         command: str,
         timeout: int,
-        callback: Optional[Callable],
+        callback: Callable | None,
     ) -> None:
         """在后台线程中执行命令"""
         task = self.tasks[task_id]
@@ -135,12 +134,10 @@ class BackgroundManager:
 
         # 执行回调
         if callback:
-            try:
+            with contextlib.suppress(Exception):
                 callback(task)
-            except Exception:
-                pass
 
-    def get(self, task_id: str) -> Optional[BackgroundTask]:
+    def get(self, task_id: str) -> BackgroundTask | None:
         """获取任务状态"""
         return self.tasks.get(task_id)
 
@@ -157,7 +154,7 @@ class BackgroundManager:
         while not self.notifications.empty():
             try:
                 notifications.append(self.notifications.get_nowait())
-            except:
+            except Exception:
                 break
         return notifications
 

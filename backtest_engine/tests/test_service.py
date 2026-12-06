@@ -5,9 +5,8 @@ Backtest engine API tests
 import time
 
 import pytest
-from fastapi.testclient import TestClient
-
 from backtest_engine.api.service import app
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture

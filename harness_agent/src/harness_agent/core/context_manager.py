@@ -10,24 +10,23 @@
 import json
 import time
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
 
 
 class ContextManager:
     """管理对话上下文，防止溢出"""
 
-    def __init__(self, client, model: str, token_threshold: int = 100000,
-                 keep_recent_results: int = 3):
+    def __init__(self, client, model: str, token_threshold: int = 100000, keep_recent_results: int = 3):
         self.client = client
         self.model = model
         self.token_threshold = token_threshold
         self.keep_recent = keep_recent_results
 
-    def estimate_tokens(self, messages: List[Dict[str, Any]]) -> int:
+    def estimate_tokens(self, messages: list[dict[str, Any]]) -> int:
         """粗略估算消息列表的 token 数（字符数 / 4）"""
         return len(json.dumps(messages, default=str)) // 4
 
-    def microcompact(self, messages: List[Dict[str, Any]]) -> None:
+    def microcompact(self, messages: list[dict[str, Any]]) -> None:
         """
         微观压缩：清理过旧的 tool_result，只保留最近的 N 个
         在每次 LLM 调用前执行，O(n) 复杂度
@@ -44,11 +43,11 @@ class ContextManager:
             return
 
         # 清理旧的 tool_result，替换为 [cleared] 标记
-        for part in tool_results[:-self.keep_recent]:
+        for part in tool_results[: -self.keep_recent]:
             if isinstance(part.get("content"), str) and len(part["content"]) > 100:
                 part["content"] = "[cleared]"
 
-    def auto_compact(self, messages: List[Dict[str, Any]], transcript_dir: Path = None) -> List[Dict[str, Any]]:
+    def auto_compact(self, messages: list[dict[str, Any]], transcript_dir: Path = None) -> list[dict[str, Any]]:
         """
         自动压缩：当上下文过大时，生成摘要替换历史消息
 
@@ -76,15 +75,9 @@ class ContextManager:
         # 构建压缩后的消息列表
         compressed = []
         if path:
-            compressed.append({
-                "role": "user",
-                "content": f"[Compressed. Transcript: {path}]\n{summary}"
-            })
+            compressed.append({"role": "user", "content": f"[Compressed. Transcript: {path}]\n{summary}"})
         else:
-            compressed.append({
-                "role": "user",
-                "content": f"[Context compressed]\n{summary}"
-            })
+            compressed.append({"role": "user", "content": f"[Context compressed]\n{summary}"})
 
         return compressed
 

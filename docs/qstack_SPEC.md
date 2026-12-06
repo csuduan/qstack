@@ -1,8 +1,8 @@
 # 量化全栈平台 — 系统规格说明书
 
 **文档编号**: AQ-SPEC-001  
-**版本**: v1.0  
-**日期**: 2026-06-11  
+**版本**: v1.1  
+**日期**: 2026-06-15  
 **状态**: 正式发布  
 **编制**: 产品 & 架构团队  
 
@@ -13,6 +13,7 @@
 | 版本 | 日期 | 修订内容 | 作者 |
 |------|------|---------|------|
 | v1.0 | 2026-06-11 | 整合PRD与架构设计，发布正式SPEC | 产品/架构团队 |
+| v1.1 | 2026-06-15 | 移除配置中心/消息总线/对象存储/时序数据库/K8s部署；补充Agent间进程通讯 | 产品/架构团队 |
 
 ---
 
@@ -27,9 +28,10 @@
 7. [数据流设计](#7-数据流设计)
 8. [非功能需求](#8-非功能需求)
 9. [容错与熔断](#9-容错与熔断)
-10. [审计与合规](#10-审计与合规)
+10. [审计与合规（二期）](#10-审计与合规二期)
 11. [部署架构](#11-部署架构)
-12. [附录](#12-附录)
+12. [Agent间进程通讯](#12-agent间进程通讯)
+13. [附录](#13-附录)
 
 ---
 
@@ -37,7 +39,7 @@
 
 ### 1.1 文档目的
 
-本文档是量化全栈平台（以下简称"平台"或"AutoQuant"）的系统规格说明书（SPEC），整合产品需求定义（PRD）与上层架构设计，作为开发、测试、验收的统一依据。
+本文档是量化全栈平台（以下简称"平台"或"qstack"）的系统规格说明书（SPEC），整合产品需求定义（PRD）与上层架构设计，作为开发、测试、验收的统一依据。
 
 ### 1.2 适用范围
 
@@ -50,12 +52,7 @@
 |------|------|
 | Agent | 具备自主决策能力的AI智能体，负责特定领域的任务执行 |
 | qtrader | 现有量化交易系统（C++/Rust/Java运行时） |
-| PR | Pull Request，代码合并请求 |
-| 热更 | 不停机更新策略参数 |
-| 模拟盘 | 模拟交易环境，用实时行情但不下真实订单 |
-| VaR | Value at Risk，风险价值 |
-| IC/IR | 信息系数 / 信息比率，因子有效性指标 |
-| Watch机制 | 配置中心的长连接监听，配置变更实时推送 |
+| Agent Bus | 基于ZeroMQ的Agent间消息总线，负责事件广播与任务分发，无需独立中间件进程 |
 
 ### 1.4 参考文档
 
@@ -95,8 +92,8 @@
        │        (写入MEMORY.md)          │
        │                                │
 ┌──────┴───────┐                 ┌──────┴───────┐
-│  监控反馈     │ ←─────────────│  配置中心      │
-│ (agent_      │   参数/状态    │  (热更通道)    │
+│  监控反馈     │ ←─────────────│  参数存储      │
+│ (agent_      │   参数/状态    │  (DB+NAS)     │
 │  monitor)    │                │               │
 └──────────────┘                └───────────────┘
 ```
@@ -109,7 +106,7 @@
 | **权限最小化** | 每个Agent只能访问其职责范围内的资源 |
 | **产物化优先** | 所有输出写入文件系统/Git，不停留在对话上下文 |
 | **闭环反馈** | 监控发现异常 → 写入记忆 → 触发研究 → 生成新策略 |
-| **可审计** | 每个决策的完整思考链持久化存储 |
+| **可审计** | 每个决策的完整思考链持久化存储（二期实现） |
 
 ---
 
@@ -130,20 +127,19 @@
 │  ┌─────────────────────────────────────────────┐            │
 │  │         agent_supervisor (轻量常驻)            │            │
 │  └─────────────────────────────────────────────┘            │
+│                    ↕ Agent Bus (ZeroMQ)                   │
 ├─────────────────────────────────────────────────────────────┤
 │  Layer 2: 服务层                                              │
 │  - 数据服务 (行情/历史数据/基本面/宏观数据)                       │
-│  - 回测引擎 (独立微服务)                                       │
-│  - 配置中心 (etcd)                                            │
-│  - 消息总线 (Kafka)                                           │
-│  - 对象存储 (MinIO/S3)                                        │
-│  - 时序数据库 (TimescaleDB)                                    │
+│  - 回测引擎 (独立进程)                                         │
+│  - 参数存储 (PostgreSQL + 共享NAS)                             │
 ├─────────────────────────────────────────────────────────────┤
 │  Layer 1: 基础设施层                                          │
 │  - 交易系统运行时 (qtrader C++/Rust/Java)                      │
 │  - 行情网关 (CTP/易盛/飞马)                                    │
-│  - 缓存 (Redis + Sentinel)                                   │
+│  - 进程内缓存 (LRU Cache)                                    │
 │  - 关系数据库 (PostgreSQL)                                    │
+│  - 共享存储 (NAS)                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -173,7 +169,7 @@
                   ┌─────────────────────────┐
                   │      共享存储层          │
                   │  Git Repo / Memory /    │
-                  │  Object Store / DB      │
+                  │  PostgreSQL / NAS       │
                   └─────────────────────────┘
 ```
 
@@ -370,13 +366,15 @@ class ParameterUpdatePolicy:
     FORBIDDEN_KEYS = ['api_key', 'account_id', 'max_leverage', 'broker_code']
 ```
 
-#### 4.2.4 配置中心要求 (FR-024 ~ FR-026)
+#### 4.2.4 参数存储要求 (FR-024 ~ FR-026)
 
 | ID | 要求 | 说明 |
 |----|------|------|
 | FR-024 | 原子切换 | 参数更新必须原子生效，不允许半中间状态 |
 | FR-025 | 版本备份 | 每次变更保留旧版本，支持秒级回滚 |
 | FR-026 | 变更日志 | 所有参数变更持久化记录，包含变更前后值、变更人、变更原因 |
+
+> 参数当前存储于 PostgreSQL，策略代码与回测产物存储于共享 NAS。后续可按需迁移至专用配置中心。
 
 ---
 
@@ -426,7 +424,7 @@ class ParameterUpdatePolicy:
 
 ---
 
-### 4.4 监管审计模块 (FR-043 ~ FR-050)
+### 4.4 监管审计模块 (FR-043 ~ FR-050) **[二期]**
 
 #### 4.4.1 审计职责 (FR-043)
 
@@ -570,7 +568,7 @@ class ResearchToBacktestAPI:
 
 ```python
 class DeployToTraderAPI:
-    """agent_deploy 通过配置中心与qtrader交互"""
+    """agent_deploy 通过参数存储(DB/NAS)与qtrader交互"""
 
     # 策略注册
     def register_strategy(
@@ -580,7 +578,7 @@ class DeployToTraderAPI:
         params: dict,
         mode: str                   # 'paper' | 'live'
     ) -> RegistrationResult:
-        """向qtrader注册新策略"""
+        """向qtrader注册新策略：写入DB + 通知qtrader加载"""
 
     # 参数热更
     def update_parameters(
@@ -589,7 +587,7 @@ class DeployToTraderAPI:
         params_delta: dict,
         update_type: str            # 'auto' | 'manual' | 'emergency'
     ) -> UpdateResult:
-        """参数热更：校验 → 写入配置中心 → Watch推送 → 原子切换 → 记录日志"""
+        """参数热更：校验 → 写入DB → 通过Agent Bus通知qtrader → 原子切换 → 记录日志"""
 
     # 策略启停
     def control_strategy(
@@ -631,16 +629,16 @@ class DeployToTraderAPI:
 ```
 qtrader 运行时
      │
-     │ 上报通道（Kafka/Redis Stream）
+     │ 上报通道（ZeroMQ PUB/SUB / REST）
      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                    消息总线 (Kafka)                          │
-│  topic: qtrader.positions     # 持仓实时上报                  │
-│  topic: qtrader.orders        # 订单全生命周期                │
-│  topic: qtrader.trades        # 成交回报                      │
-│  topic: qtrader.risk          # 风险指标（1秒级）              │
-│  topic: qtrader.heartbeat     # 心跳（5秒）                   │
-│  topic: qtrader.exceptions    # 异常事件                      │
+│                    Agent Bus (ZeroMQ PUB/SUB)               │
+│  channel: qtrader_positions     # 持仓实时上报               │
+│  channel: qtrader_orders        # 订单全生命周期              │
+│  channel: qtrader_trades        # 成交回报                    │
+│  channel: qtrader_risk          # 风险指标（1秒级）            │
+│  channel: qtrader_heartbeat     # 心跳（5秒）                 │
+│  channel: qtrader_exceptions    # 异常事件                    │
 └─────────────────────────────────────────────────────────────┘
      │
      ▼
@@ -868,10 +866,10 @@ class SupervisorArbitration:
 
 | 接口 | 调用方 | 提供方 | 协议 | 用途 |
 |------|--------|--------|------|------|
-| `submit_research_task()` | supervisor | research | gRPC | 下发研究任务 |
-| `submit_deploy_task()` | supervisor | deploy | gRPC | 下发部署任务 |
-| `report_alert()` | monitor | supervisor | Kafka | 上报异常 |
-| `request_arbitration()` | any Agent | supervisor | gRPC | 请求冲突仲裁 |
+| `submit_research_task()` | supervisor | research | Agent Bus | 下发研究任务 |
+| `submit_deploy_task()` | supervisor | deploy | Agent Bus | 下发部署任务 |
+| `report_alert()` | monitor | supervisor | Agent Bus | 上报异常 |
+| `request_arbitration()` | any Agent | supervisor | Agent Bus | 请求冲突仲裁 |
 | `get_system_state()` | any Agent | supervisor | REST | 查询全局状态 |
 
 ### 6.2 回测引擎服务 API
@@ -972,13 +970,13 @@ class StrategyInterface(ABC):
 
 | 接口 | 调用方 | 协议 | 方向 | 说明 |
 |------|--------|------|------|------|
-| `PUT /config/strategies/{id}` | deploy | etcd Watch | 平台→qtrader | 参数热更 |
+| `PUT /params/strategies/{id}` | deploy | REST → DB | 平台→qtrader | 参数热更（写入DB + 通知加载） |
 | `GET /status/strategies/{id}` | deploy | REST | 平台→qtrader | 状态查询 |
 | `POST /control/{id}/{action}` | deploy | REST | 平台→qtrader | 策略启停控制 |
-| `Kafka: qtrader.positions` | monitor | Kafka | qtrader→平台 | 持仓实时上报 |
-| `Kafka: qtrader.orders` | monitor | Kafka | qtrader→平台 | 订单全生命周期 |
-| `Kafka: qtrader.trades` | monitor | Kafka | qtrader→平台 | 成交回报 |
-| `Kafka: qtrader.risk` | monitor | Kafka | qtrader→平台 | 风险指标（1秒级） |
+| `Agent Bus: qtrader.positions` | monitor | ZeroMQ PUB/SUB | qtrader→平台 | 持仓实时上报 |
+| `Agent Bus: qtrader.orders` | monitor | ZeroMQ PUB/SUB | qtrader→平台 | 订单全生命周期 |
+| `Agent Bus: qtrader.trades` | monitor | ZeroMQ PUB/SUB | qtrader→平台 | 成交回报 |
+| `Agent Bus: qtrader.risk` | monitor | ZeroMQ PUB/SUB | qtrader→平台 | 风险指标（1秒级） |
 | `POST /daily_summary` | monitor | REST | qtrader→平台 | 日终汇总 |
 
 ### 6.5 数据服务接口
@@ -1000,22 +998,22 @@ class StrategyInterface(ABC):
 ```
 agent_deploy
      │
-     │ 1. 写入策略代码到对象存储
-     │    PUT s3://strategies/{name}/strategy.py
+     │ 1. 写入策略代码到共享NAS
+     │    NAS: /strategies/{name}/strategy.py
      │
-     │ 2. 写入参数到配置中心
-     │    PUT etcd /config/strategies/{name}/params
+     │ 2. 写入参数到PostgreSQL
+     │    UPDATE strategy_params SET params=new WHERE id={name}
+     │
+     │ 3. 通过Agent Bus通知qtrader
+     │    PUBLISH qtrader.config_update → {strategy_id, action: 'reload'}
      │
      ▼
-qtrader Watch到配置变更
+qtrader 收到通知
      │
-     │ 3. 拉取策略代码
-     │    GET s3://strategies/{name}/strategy.py
-     │
-     │ 4. 动态加载策略模块
+     │ 4. 从NAS加载策略代码
      │    importlib.load_module()
      │
-     │ 5. 应用新参数（原子切换）
+     │ 5. 从DB读取新参数（原子切换）
      │    旧参数备份 → 新参数生效 → 旧参数保留（用于回滚）
      ▼
 策略开始运行
@@ -1026,21 +1024,21 @@ qtrader Watch到配置变更
 **实时上报**（高频、低延迟）：
 
 ```
-qtrader ──► Kafka topic: qtrader.raw
+qtrader ──► ZeroMQ PUB socket (qtrader_raw)
      │
-     │ 消息格式（Protobuf，最小化体积）：
+     │ 消息格式（JSON）：
      │ {
      │   "timestamp_ns": 1718000000000000000,  // 纳秒级时间戳
      │   "msg_type": "position|order|trade|risk|heartbeat",
      │   "strategy_id": "rb_seasonal_v1",
-     │   "payload": <压缩后的二进制数据>
+     │   "payload": {...}
      │ }
      ▼
-Kafka Consumer（agent_monitor订阅）
+Agent Bus (ZeroMQ SUB) → agent_monitor 监听
      │
      │ 实时处理：更新内存状态 → 触发规则检查 → 生成告警
      ▼
-写入时序数据库（TimescaleDB）用于历史查询
+写入 PostgreSQL 用于历史查询
 ```
 
 **日终汇总**（收盘后）：
@@ -1050,26 +1048,28 @@ qtrader ──► REST API POST /api/v1/daily_summary
      │
      │ 包含：当日所有成交明细、持仓快照、资金变动、手续费汇总
      ▼
-平台存储到关系数据库（PostgreSQL）
+平台存储到 PostgreSQL
 ```
 
-### 7.3 参数热更的Watch机制
+### 7.3 参数热更的通知机制
 
 ```python
-class ConfigHotReload:
-    """qtrader 内部的配置热更模块，毫秒级响应"""
+class ParamHotReload:
+    """qtrader 内部的参数热更模块"""
 
-    def __init__(self, config_client, strategy_manager):
-        self.config = config_client
+    def __init__(self, db_client, agent_bus, strategy_manager):
+        self.db = db_client
+        self.bus = agent_bus
         self.manager = strategy_manager
 
-    async def start_watching(self):
-        async for event in self.config.watch_prefix("/config/strategies/"):
-            await self.handle_config_change(event)
+    async def start_listening(self):
+        """监听Agent Bus上的参数更新通知"""
+        async for message in self.bus.subscribe('qtrader.config_update'):
+            await self.handle_config_update(message)
 
-    async def handle_config_change(self, event):
-        strategy_id = extract_strategy_id(event.key)
-        new_params = json.loads(event.value)
+    async def handle_config_update(self, message):
+        strategy_id = message['strategy_id']
+        new_params = await self.db.load_params(strategy_id)
 
         # 1. 校验新参数
         validation = self.validate_params(strategy_id, new_params)
@@ -1092,12 +1092,15 @@ class ConfigHotReload:
             strategy_id=strategy_id,
             old_params=old_params,
             new_params=new_params,
-            timestamp=event.timestamp,
-            source=event.source
+            source=message.get('source')
         )
 
-        # 5. 上报变更确认
-        await self.report_change_ack(strategy_id, new_params)
+        # 5. 通过Agent Bus上报变更确认
+        await self.bus.publish('qtrader.config_ack', {
+            'strategy_id': strategy_id,
+            'status': 'applied',
+            'params_version': new_params.get('version')
+        })
 ```
 
 ---
@@ -1130,10 +1133,10 @@ class ConfigHotReload:
 |------|------|--------|
 | Agent权限隔离 | 每个Agent独立权限矩阵，最小权限原则 | P0 |
 | 代码安全 | 静态分析(bandit/semgrep) + 沙箱执行 + 禁止网络请求 | P0 |
-| 交易隔离 | Agent不直接操作交易接口，通过配置中心传递参数 | P0 |
-| 审计追踪 | 所有决策完整思考链持久化，WAL + 数字签名 | P0 |
+| 交易隔离 | Agent不直接操作交易接口，通过参数存储(DB)传递参数 | P0 |
+| 审计追踪 | 所有决策完整思考链持久化，WAL + 数字签名 | P1（二期） |
 | 参数变更审批 | 自动/人工/禁止三级审批策略 | P0 |
-| 数据加密 | 敏感配置 etcd 加密存储 | P1 |
+| 数据加密 | 敏感配置 PostgreSQL 加密存储 + NAS 权限控制 | P1 |
 
 ---
 
@@ -1180,11 +1183,13 @@ class CircuitBreaker:
 
 ---
 
-## 10. 审计与合规
+## 10. 审计与合规（二期）
+
+> **说明**：本章内容为二期规划，本期不实现。本期仅保留基础日志写入，不做审计维度查询、数字签名、篡改检测等高级功能。
 
 ### 10.1 审计日志规范
 
-所有Agent操作必须记录审计日志，存储采用 WAL（Write-Ahead Log）+ 定期归档到对象存储。
+所有Agent操作必须记录审计日志，存储采用 WAL（Write-Ahead Log）+ 定期归档到 PostgreSQL。
 
 ```python
 class AuditLogger:
@@ -1202,8 +1207,7 @@ class AuditLogger:
             "input_hash": hash(event.input),      # 输入数据哈希（防篡改）
             "signature": sign(event)              # 数字签名
         }
-        await self.wal.append(record)
-        await self.kafka.send('audit.events', record)
+        await self.db.insert('audit_log', record)
 ```
 
 ### 10.2 审计维度查询
@@ -1220,36 +1224,36 @@ class AuditLogger:
 
 ## 11. 部署架构
 
-### 11.1 Kubernetes部署
+### 11.1 进程直部署
+
+当前阶段采用进程直部署模式，各Agent以独立Python进程运行于单机或少量服务器上，由supervisor管理生命周期。
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              Kubernetes 集群                                 │
-│                                                                              │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │ Namespace: autoquant                                                │   │
-│  │                                                                     │   │
-│  │  Deployment: agent-supervisor   (1 replica, 常驻)                   │   │
-│  │  Deployment: agent-monitor      (1 replica, 常驻)                   │   │
-│  │  Deployment: agent-deploy       (0-1 replica, 事件触发)              │   │
-│  │  Deployment: agent-research     (0-N replica, 按需伸缩)              │   │
-│  │                                                                     │   │
-│  │  StatefulSet: backtest-engine   (2-4 replicas, 有状态)              │   │
-│  │                                                                     │   │
-│  │  Service: autoquant-api         (对外API)                           │   │
-│  │  Ingress: autoquant.example.com                                     │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│                                                                              │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │ Namespace: infra                                                    │   │
-│  │                                                                     │   │
-│  │  StatefulSet: etcd          (3 replicas, 配置中心)                   │   │
-│  │  StatefulSet: kafka         (3 brokers, 消息总线)                   │   │
-│  │  StatefulSet: timescaledb   (2 replicas, 时序数据库)                 │   │
-│  │  Deployment: minio          (4 replicas, 对象存储)                  │   │
-│  │  Deployment: redis          (3 replicas + sentinel, 缓存)           │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│                      主机 (qstack-server)                      │
+│                                                                │
+│  ┌────────────────────────────────────────────────────────┐   │
+│  │  supervisor 进程 (常驻)                                  │   │
+│  │  - 管理其他Agent进程的启动/停止/重启                       │   │
+│  │  - 监听Agent Bus，调度任务                                │   │
+│  └────────────────────────────────────────────────────────┘   │
+│                                                                │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐         │
+│  │ research进程  │  │ deploy进程    │  │ monitor进程   │         │
+│  │ (按需启停)    │  │ (事件触发)    │  │ (常驻)        │         │
+│  └──────────────┘  └──────────────┘  └──────────────┘         │
+│                                                                │
+│  ┌────────────────────────────────────────────────────────┐   │
+│  │  backtest_engine 进程 (按需启停)                          │   │
+│  └────────────────────────────────────────────────────────┘   │
+│                                                                │
+│  ┌────────────────────────────────────────────────────────┐   │
+│  │  基础设施                                                │   │
+│  │  - PostgreSQL (参数/状态/审计日志)                         │   │
+│  │  - 进程内缓存 (LRU Cache)                                 │   │
+│  │  - 共享NAS (策略代码/回测产物)                             │   │
+│  └────────────────────────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────┘
 
 外部系统：
   - qtrader: 部署在交易机房（物理机/私有云），通过专线连接
@@ -1257,23 +1261,114 @@ class AuditLogger:
   - 行情网关: 交易所托管机房
 ```
 
-### 11.2 资源需求预估
+### 11.2 进程管理规范
+
+| 组件 | 启动方式 | 常驻 | 重启策略 |
+|------|---------|------|---------|
+| supervisor | `python -m agents.agent_supervisor` | 是 | 自动重启（systemd守护） |
+| monitor | `python -m agents.agent_monitor` | 是 | supervisor管理，崩溃后自动重启 |
+| deploy | `python -m agents.agent_deploy` | 否 | supervisor按需启停 |
+| research | `python -m agents.agent_research` | 否 | supervisor按需启停，支持多实例 |
+| backtest_engine | `python -m backtest_engine` | 否 | research调用时由supervisor启动 |
+
+### 11.3 资源需求预估
 
 | 组件 | CPU | 内存 | 存储 | 备注 |
 |------|-----|------|------|------|
-| agent-supervisor | 0.5核 | 512MB | 10GB | 轻量常驻 |
-| agent-monitor | 2核 | 4GB | 100GB | 流处理内存状态 |
-| agent-deploy | 1核 | 2GB | 10GB | 事件触发 |
-| agent-research | 4核 | 8GB | 50GB | 按需伸缩 |
-| backtest-engine | 8核 | 16GB | 500GB | 有状态，本地缓存 |
-| etcd | 1核 | 2GB | 20GB | 3节点集群 |
-| kafka | 4核 | 8GB | 1TB | 3broker集群 |
-| timescaledb | 4核 | 16GB | 2TB | 时序数据 |
-| minio | 2核 | 4GB | 5TB | 对象存储 |
+| supervisor | 0.5核 | 512MB | 10GB | 轻量常驻 |
+| monitor | 2核 | 4GB | 100GB | 流处理内存状态 |
+| deploy | 1核 | 2GB | 10GB | 事件触发 |
+| research | 4核 | 8GB | 50GB | 按需伸缩 |
+| backtest_engine | 8核 | 16GB | 500GB | 有状态，本地缓存 |
+| PostgreSQL | 4核 | 16GB | 2TB | 参数/状态/审计 |
+| 进程内缓存 | — | — | — | 各进程自行管理，无需独立资源 |
+| NAS | — | — | 5TB | 共享存储（策略/产物） |
 
 ---
 
-## 12. 附录
+## 12. Agent间进程通讯
+
+### 12.1 通讯架构
+
+Agent间通讯基于 **Agent Bus**（ZeroMQ 实现），提供零中间件的进程间消息传递。ZeroMQ 是无代理（brokerless）的嵌入式消息库，各Agent进程直接通过TCP/unix套接字通讯，无需独立的消息中间件进程。关键消息同时写入PostgreSQL表保证持久化。
+
+```
+┌─────────────┐   ZMQ    ┌──────────────────────┐   ZMQ    ┌─────────────┐
+│   Producer   │ ────────→│   Agent Bus          │ ────────→│  Consumer   │
+│   (任意Agent) │         │ (ZeroMQ, brokerless) │         │  (任意Agent) │
+└─────────────┘         └──────────────────────┘         └─────────────┘
+
+套接字模式:
+  PUB/SUB    — 事件广播（告警、状态变更、数据上报）
+  PUSH/PULL  — 任务分发（supervisor → worker，负载均衡）
+  REQ/REP    — 同步请求（状态查询、仲裁）
+  ROUTER/DEALER — 高级路由（多对多，带身份标识）
+
+传输协议:
+  tcp://host:port       — 跨主机
+  ipc:///tmp/qstack.xxx — 本机unix套接字（更低延迟）
+```
+
+### 12.2 频道定义
+
+| 频道 | 发布方 | 订阅方 | 消息类型 | 说明 |
+|------|--------|--------|---------|------|
+| `qtrader_positions` | qtrader | monitor | 实时持仓 | 每次持仓变更推送 |
+| `qtrader_orders` | qtrader | monitor | 订单状态 | 订单全生命周期 |
+| `qtrader_trades` | qtrader | monitor | 成交回报 | 每笔成交通知 |
+| `qtrader_risk` | qtrader | monitor | 风险指标 | 1秒级心跳 |
+| `qtrader_heartbeat` | qtrader | monitor, supervisor | 心跳 | 5秒级 |
+| `qtrader_exceptions` | qtrader | monitor | 异常事件 | 异常时推送 |
+| `qtrader_config_update` | deploy | qtrader | 参数更新通知 | 热更时推送 |
+| `qtrader_config_ack` | qtrader | deploy | 参数更新确认 | 加载结果反馈 |
+| `monitor_feedback` | monitor | supervisor | 异常反馈 | 异常检测时推送 |
+| `monitor_alert` | monitor | supervisor, 人工 | 告警 | 告警触发时推送 |
+| `supervisor_task` | supervisor | research, deploy | 任务下发 | 调度时推送 |
+| `research_result` | research | supervisor | 研究结果 | 任务完成时推送 |
+| `deploy_status` | deploy | supervisor | 部署状态 | 状态变更时推送 |
+
+### 12.3 消息格式
+
+所有消息采用统一的信封格式：
+
+```json
+{
+  "msg_id": "uuid-v4",
+  "timestamp": "2026-06-15T14:30:00.000000+08:00",
+  "source": "agent_monitor",
+  "channel": "monitor.feedback",
+  "payload": {
+    // 业务数据
+  },
+  "correlation_id": "uuid-v4",  // 可选，用于请求-响应关联
+  "priority": "P1"              // 可选，P0/P1/P2/P3
+}
+```
+
+### 12.4 通讯模式
+
+| 模式 | 实现方式 | 适用场景 | 示例 |
+|------|---------|---------|------|
+| **广播通知** | ZeroMQ PUB/SUB | 一对多、无需确认 | 告警广播、状态变更通知 |
+| **任务派发** | 消息表写入 + ZeroMQ PUSH/PULL | 需要持久化、可追踪 | supervisor下发研究/部署任务 |
+| **请求-响应** | ZeroMQ REQ/REP | 需要同步确认 | 仲裁请求、参数更新确认 |
+| **状态查询** | REST API (HTTP) | 同步查询、低频 | 查询策略状态、全局状态 |
+| **产物传递** | Git + 通知 | 大体积文件 | 策略代码、回测报告 |
+
+### 12.5 可靠性保障
+
+| 机制 | 说明 |
+|------|------|
+| 消息持久化 | 关键消息（任务派发、参数更新）写入 `agent_messages` 表，ZeroMQ 仅做实时通知 |
+| 重试机制 | 发送方对未收到确认的关键消息进行重试，最多3次，指数退避 |
+| 幂等处理 | 所有消息处理方必须保证幂等，通过 `msg_id` 去重 |
+| 死信处理 | 重试耗尽的消息写入 `dead_letter` 表，供后续人工排查 |
+| 断线重连 | ZeroMQ 自动重连，通过配置 ZMQ_RECONNECT_IVL 控制重连间隔 |
+| 载荷限制 | ZeroMQ 无载荷限制，但建议单消息 < 1MB，超大文件走 NAS + 通知 |
+
+---
+
+## 13. 附录
 
 ### 附录A: 共享状态存储 schema
 
@@ -1345,12 +1440,12 @@ VALUE: {
 
 | 通信方向 | 方式 | 媒介 | 数据格式 | 频率 |
 |---------|------|------|---------|------|
-| supervisor → 其他Agent | 命令(RPC风格) | Redis | JSON | 按需 |
-| research → deploy | 产物提交(异步) | Git + 消息通知 | 代码+YAML+HTML | 任务完成时 |
-| monitor → research | 事件触发(Pub/Sub) | Kafka | JSON | 异常检测时 |
+| supervisor → 其他Agent | 命令(消息) | Agent Bus (ZeroMQ PUSH/PULL) | JSON | 按需 |
+| research → deploy | 产物提交(异步) | Git + Agent Bus通知 | 代码+YAML+HTML | 任务完成时 |
+| monitor → research | 事件触发(Pub/Sub) | Agent Bus | JSON | 异常检测时 |
 | monitor → supervisor | 状态查询(同步) | REST | JSON | 5分钟/按需 |
-| deploy → qtrader | 配置下发(Watch机制) | etcd | YAML/JSON | 部署/热更时 |
-| qtrader → monitor | 数据上报(流式) | Kafka + REST | Protobuf | 实时(秒级)+日终汇总 |
+| deploy → qtrader | 参数更新(通知) | DB写入 + Agent Bus | JSON | 部署/热更时 |
+| qtrader → monitor | 数据上报(流式) | Agent Bus (ZeroMQ PUB/SUB) + REST | JSON | 实时(秒级)+日终汇总 |
 
 ### 附录C: 任务流转示例
 
@@ -1360,13 +1455,13 @@ VALUE: {
 T+0  14:30:05
      agent_monitor 检测到 rb_seasonal_v1 实盘/回测偏差连续5日 > 1%
      → 写入 state:alert:alert_001
-     → 发送消息到 Kafka topic: monitor.feedback
+     → 通过Agent Bus发送消息 channel: monitor.feedback
      → 写入 MEMORY.md
 
 T+0  14:30:06
-     agent_supervisor 消费到 monitor.feedback
+     agent_supervisor 收到 monitor.feedback 消息
      → 创建任务 state:task:task_001 (优先级P1)
-     → 分配 agent_research 处理
+     → 通过Agent Bus向research下发任务
 
 T+0  14:30:10
      agent_research 接收任务 → 分析问题 → 调整参数 → 提交回测
@@ -1374,17 +1469,17 @@ T+0  14:30:10
 T+30 15:00:00
      回测完成，新参数通过
      → 生成 params.yaml → git commit + push → 创建PR
-     → 通知 supervisor
+     → 通过Agent Bus通知 supervisor
 
 T+30 15:00:05
-     agent_supervisor 感知PR → 触发 agent_deploy 待命
+     agent_supervisor 感知PR → 通过Agent Bus触发 agent_deploy 待命
 
 T+35 15:05:00
      CI通过 → agent_deploy 评估变更 → 触发人工审批
 
 T+40 15:10:00
      管理员审批通过
-     → 写入 etcd → qtrader Watch原子切换 → 记录日志
+     → 写入PostgreSQL → 通过Agent Bus通知qtrader → 原子切换 → 记录日志
 
 T+41 15:11:00
      agent_monitor 继续监控新参数效果
@@ -1425,4 +1520,4 @@ T+41 15:11:00
 
 ---
 
-*本文档由 PRD (2026-05-14) 与 Architecture Design (2026-06-10) 整合生成，作为开发实施的权威依据。如有冲突，以本文档 v1.0 为准。*
+*本文档由 PRD (2026-05-14) 与 Architecture Design (2026-06-10) 整合生成，v1.1 根据当前阶段简化基础设施。如有冲突，以本文档最新版本为准。*

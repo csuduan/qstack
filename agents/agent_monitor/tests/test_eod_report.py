@@ -5,9 +5,9 @@ Tests for agent_monitor.eod_report
 import tempfile
 from pathlib import Path
 
-from agents.agent_monitor.eod_report import EodReportGenerator
 from agents.agent_monitor.collector import QTraderCollector
-from agents.agent_monitor.feedback_engine import FeedbackTriggerEngine, FeedbackContext
+from agents.agent_monitor.eod_report import EodReportGenerator
+from agents.agent_monitor.feedback_engine import FeedbackContext, FeedbackTriggerEngine
 
 
 def test_eod_report_generation():

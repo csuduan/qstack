@@ -9,13 +9,14 @@
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
-from typing import Any, Callable, Dict, List, Optional
+from enum import StrEnum
+from typing import Any
 
 
-class TaskStatus(str, Enum):
+class TaskStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -23,7 +24,7 @@ class TaskStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-class TaskType(str, Enum):
+class TaskType(StrEnum):
     RESEARCH = "research"
     DEPLOY = "deploy"
     MONITOR = "monitor"
@@ -33,26 +34,27 @@ class TaskType(str, Enum):
 @dataclass
 class ScheduledTask:
     """调度任务"""
+
     task_type: TaskType
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     priority: str = "P2"  # P0 | P1 | P2
     status: TaskStatus = TaskStatus.PENDING
     task_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
     created_at: datetime = field(default_factory=datetime.now)
-    scheduled_at: Optional[datetime] = None
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    result: Optional[str] = None
-    error: Optional[str] = None
-    dependencies: List[str] = field(default_factory=list)
+    scheduled_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    result: str | None = None
+    error: str | None = None
+    dependencies: list[str] = field(default_factory=list)
 
 
 class TaskScheduler:
     """任务调度器"""
 
     def __init__(self):
-        self.tasks: Dict[str, ScheduledTask] = {}
-        self._handlers: Dict[TaskType, Callable[[ScheduledTask], str]] = {}
+        self.tasks: dict[str, ScheduledTask] = {}
+        self._handlers: dict[TaskType, Callable[[ScheduledTask], str]] = {}
 
     def register_handler(self, task_type: TaskType, handler: Callable[[ScheduledTask], str]):
         """注册任务处理器"""
@@ -61,9 +63,9 @@ class TaskScheduler:
     def schedule(
         self,
         task_type: TaskType,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         priority: str = "P2",
-        dependencies: Optional[List[str]] = None,
+        dependencies: list[str] | None = None,
     ) -> ScheduledTask:
         """调度新任务"""
         task = ScheduledTask(
@@ -75,7 +77,7 @@ class TaskScheduler:
         self.tasks[task.task_id] = task
         return task
 
-    def get_ready_tasks(self) -> List[ScheduledTask]:
+    def get_ready_tasks(self) -> list[ScheduledTask]:
         """获取所有可执行的任务（依赖已完成）"""
         ready = []
         for task in self.tasks.values():
@@ -119,7 +121,7 @@ class TaskScheduler:
 
         return task
 
-    def execute_ready(self) -> List[ScheduledTask]:
+    def execute_ready(self) -> list[ScheduledTask]:
         """执行所有就绪任务"""
         results = []
         for task in self.get_ready_tasks():
@@ -134,16 +136,17 @@ class TaskScheduler:
             return True
         return False
 
-    def list_tasks(self, status: Optional[TaskStatus] = None) -> List[ScheduledTask]:
+    def list_tasks(self, status: TaskStatus | None = None) -> list[ScheduledTask]:
         """列出任务"""
         if status:
             return [t for t in self.tasks.values() if t.status == status]
         return list(self.tasks.values())
 
-    def schedule_cron(self, task_type: TaskType, payload: Dict[str, Any], cron_expr: str) -> ScheduledTask:
+    def schedule_cron(self, task_type: TaskType, payload: dict[str, Any], cron_expr: str) -> ScheduledTask:
         """按 Cron 表达式调度任务（简化：记录下次执行时间）"""
         try:
             from croniter import croniter
+
             base = datetime.now()
             next_run = croniter(cron_expr, base).get_next(datetime)
         except ImportError:

@@ -4,14 +4,15 @@
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 
 @dataclass
 class Bar:
     """K线数据"""
+
     symbol: str
     timestamp: datetime
     open: float
@@ -24,6 +25,7 @@ class Bar:
 @dataclass
 class Tick:
     """Tick数据"""
+
     symbol: str
     timestamp: datetime
     price: float
@@ -35,6 +37,7 @@ class Tick:
 @dataclass
 class Order:
     """订单"""
+
     order_id: str
     symbol: str
     direction: str  # BUY | SELL
@@ -50,6 +53,7 @@ class Order:
 @dataclass
 class Trade:
     """成交"""
+
     trade_id: str
     order_id: str
     symbol: str
@@ -63,6 +67,7 @@ class Trade:
 @dataclass
 class Position:
     """持仓"""
+
     symbol: str
     long_size: float = 0
     short_size: float = 0
@@ -76,50 +81,43 @@ class Context:
     提供统一的 API：下单、查询持仓、获取历史数据等
     """
 
-    def __init__(self, engine: "BacktestEngine", strategy_id: str):
+    def __init__(self, engine: "BacktestEngine", strategy_id: str):  # noqa: F821
         self.engine = engine
         self.strategy_id = strategy_id
-        self._orders: Dict[str, Order] = {}
-        self._trades: List[Trade] = []
+        self._orders: dict[str, Order] = {}
+        self._trades: list[Trade] = []
         self._position: Position = None
         self._equity = 0
         self._cash = 0
-        self._log_buffer: List[str] = []
+        self._log_buffer: list[str] = []
 
     # ── 下单 API ──────────────────────────────
-    def buy(self, symbol: str, size: float, price: float = 0,
-            order_type: str = "MARKET") -> str:
+    def buy(self, symbol: str, size: float, price: float = 0, order_type: str = "MARKET") -> str:
         """买入/平空"""
-        return self.engine.submit_order(
-            self.strategy_id, symbol, "BUY", size, price, order_type
-        )
+        return self.engine.submit_order(self.strategy_id, symbol, "BUY", size, price, order_type)
 
-    def sell(self, symbol: str, size: float, price: float = 0,
-             order_type: str = "MARKET") -> str:
+    def sell(self, symbol: str, size: float, price: float = 0, order_type: str = "MARKET") -> str:
         """卖出/平多"""
-        return self.engine.submit_order(
-            self.strategy_id, symbol, "SELL", size, price, order_type
-        )
+        return self.engine.submit_order(self.strategy_id, symbol, "SELL", size, price, order_type)
 
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
         return self.engine.cancel_order(self.strategy_id, order_id)
 
     # ── 查询 API ──────────────────────────────
-    def get_position(self, symbol: str) -> Optional[Position]:
+    def get_position(self, symbol: str) -> Position | None:
         """查询持仓"""
         return self.engine.get_position(self.strategy_id, symbol)
 
-    def get_account(self) -> Dict[str, float]:
+    def get_account(self) -> dict[str, float]:
         """查询账户"""
         return self.engine.get_account(self.strategy_id)
 
-    def get_history_bars(self, symbol: str, n: int = 20,
-                         freq: str = "1d") -> List[Bar]:
+    def get_history_bars(self, symbol: str, n: int = 20, freq: str = "1d") -> list[Bar]:
         """获取历史K线"""
         return self.engine.get_history_bars(symbol, n, freq)
 
-    def get_current_bar(self, symbol: str) -> Optional[Bar]:
+    def get_current_bar(self, symbol: str) -> Bar | None:
         """获取当前K线"""
         return self.engine.get_current_bar(symbol)
 
@@ -128,7 +126,7 @@ class Context:
         """记录策略日志"""
         self._log_buffer.append(f"[{self.strategy_id}] {message}")
 
-    def get_logs(self) -> List[str]:
+    def get_logs(self) -> list[str]:
         """获取策略日志"""
         return self._log_buffer.copy()
 
@@ -139,7 +137,7 @@ class StrategyInterface(ABC):
     回测引擎和实盘运行时均实现此接口
     """
 
-    def __init__(self, params: Optional[Dict[str, Any]] = None):
+    def __init__(self, params: dict[str, Any] | None = None):
         """策略初始化，接收参数字典"""
         self.params = params or {}
 
@@ -155,16 +153,16 @@ class StrategyInterface(ABC):
 
     def on_tick(self, ctx: Context, tick: Tick):
         """Tick更新回调（可选）"""
-        pass
+        return None
 
     def on_order(self, ctx: Context, order: Order):
         """订单状态更新回调"""
-        pass
+        return None
 
     def on_trade(self, ctx: Context, trade: Trade):
         """成交回报回调"""
-        pass
+        return None
 
     def on_timer(self, ctx: Context):
         """定时器回调（如每日收盘后）"""
-        pass
+        return None

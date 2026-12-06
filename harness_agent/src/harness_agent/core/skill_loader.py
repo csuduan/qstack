@@ -7,14 +7,14 @@ Skill = 专业知识包，存储在 skills/{name}/SKILL.md 中
 """
 
 import re
-from pathlib import Path
 from dataclasses import dataclass
-from typing import Dict, Optional
+from pathlib import Path
 
 
 @dataclass
 class Skill:
     """Skill 数据对象"""
+
     name: str
     description: str
     triggers: list[str]
@@ -30,7 +30,7 @@ class SkillLoader:
 
     def __init__(self, skills_dir: Path):
         self.skills_dir = skills_dir
-        self.skills: Dict[str, Skill] = {}
+        self.skills: dict[str, Skill] = {}
         self._scan()
 
     def _scan(self) -> None:
@@ -43,7 +43,7 @@ class SkillLoader:
             if skill:
                 self.skills[skill.name] = skill
 
-    def _parse(self, path: Path) -> Optional[Skill]:
+    def _parse(self, path: Path) -> Skill | None:
         """解析单个 SKILL.md 文件"""
         text = path.read_text()
 
@@ -72,7 +72,7 @@ class SkillLoader:
             meta=meta,
         )
 
-    def get(self, name: str) -> Optional[Skill]:
+    def get(self, name: str) -> Skill | None:
         """按名称获取 Skill"""
         return self.skills.get(name)
 

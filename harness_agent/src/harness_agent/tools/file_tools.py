@@ -33,9 +33,7 @@ class ReadFileTool(BaseTool):
         try:
             fp = safe_path(path, self.base_dir)
             if not fp.exists():
-                return ToolResult(
-                    content="", success=False, error=f"File not found: {path}"
-                )
+                return ToolResult(content="", success=False, error=f"File not found: {path}")
 
             lines = fp.read_text().splitlines()
             if limit and limit < len(lines):
@@ -112,9 +110,7 @@ class EditFileTool(BaseTool):
         try:
             fp = safe_path(path, self.base_dir)
             if not fp.exists():
-                return ToolResult(
-                    content="", success=False, error=f"File not found: {path}"
-                )
+                return ToolResult(content="", success=False, error=f"File not found: {path}")
 
             content = fp.read_text()
             if old_text not in content:

@@ -4,17 +4,16 @@
 """
 
 import numpy as np
-from typing import List
-from datetime import datetime
 
-from ..models.schemas import BacktestMetrics, TradeRecord, DailyPnl
+from ..models.schemas import BacktestMetrics, DailyPnl, TradeRecord
 
 
 class PerformanceAnalyzer:
     """回测绩效分析"""
 
-    def analyze(self, equity_curve: List[float], trades: List[TradeRecord],
-                daily_pnls: List[DailyPnl]) -> BacktestMetrics:
+    def analyze(
+        self, equity_curve: list[float], trades: list[TradeRecord], daily_pnls: list[DailyPnl]
+    ) -> BacktestMetrics:
         """分析回测结果，计算各项指标"""
         metrics = BacktestMetrics()
 

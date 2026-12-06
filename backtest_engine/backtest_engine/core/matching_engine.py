@@ -3,17 +3,17 @@
 支持 bar 级和 tick 级撮合
 """
 
-from typing import List, Optional
-from datetime import datetime
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
 
-from .strategy_interface import Order, Trade, Bar, Tick
+from .strategy_interface import Bar, Order, Tick, Trade
 
 
 @dataclass
 class OrderBook:
     """订单簿快照"""
+
     symbol: str
     bid: float
     ask: float
@@ -39,10 +39,10 @@ class MatchingEngine:
     def __init__(self, commission: float = 0.0001, slippage: float = 0.0002):
         self.commission = commission
         self.slippage = slippage
-        self.trades: List[Trade] = []
+        self.trades: list[Trade] = []
         self._order_counter = 0
 
-    def match_bar(self, order: Order, bar: Bar) -> Optional[Trade]:
+    def match_bar(self, order: Order, bar: Bar) -> Trade | None:
         """
         Bar 级撮合：按 K 线 OHLC 假设成交
 
@@ -58,10 +58,7 @@ class MatchingEngine:
 
         if order.order_type == "MARKET":
             # 市价单：按 open 价 + 滑点
-            if order.direction == "BUY":
-                fill_price = bar.open * (1 + self.slippage)
-            else:
-                fill_price = bar.open * (1 - self.slippage)
+            fill_price = bar.open * (1 + self.slippage) if order.direction == "BUY" else bar.open * (1 - self.slippage)
 
         elif order.order_type == "LIMIT":
             if order.direction == "BUY":
@@ -102,7 +99,7 @@ class MatchingEngine:
 
         return trade
 
-    def match_tick(self, order: Order, tick: Tick) -> Optional[Trade]:
+    def match_tick(self, order: Order, tick: Tick) -> Trade | None:
         """
         Tick 级撮合：每个 tick 检查成交条件
         """
@@ -112,10 +109,7 @@ class MatchingEngine:
         fill_price = 0
 
         if order.order_type == "MARKET":
-            if order.direction == "BUY":
-                fill_price = tick.ask * (1 + self.slippage)
-            else:
-                fill_price = tick.bid * (1 - self.slippage)
+            fill_price = tick.ask * (1 + self.slippage) if order.direction == "BUY" else tick.bid * (1 - self.slippage)
 
         elif order.order_type == "LIMIT":
             if order.direction == "BUY":
@@ -150,7 +144,7 @@ class MatchingEngine:
 
         return trade
 
-    def get_trades(self) -> List[Trade]:
+    def get_trades(self) -> list[Trade]:
         """获取所有成交记录"""
         return self.trades.copy()
 

@@ -10,11 +10,10 @@
 并调用回测引擎生成报告，将关键指标写回 params.yaml。
 """
 
-import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 import yaml
 
@@ -25,7 +24,7 @@ class ArtifactPaths:
     strategy_py: Path
     params_yaml: Path
     readme_md: Path
-    report_url: Optional[str] = None
+    report_url: str | None = None
 
 
 class ArtifactBuilder:
@@ -33,7 +32,7 @@ class ArtifactBuilder:
 
     def __init__(
         self,
-        strategies_dir: Optional[Path] = None,
+        strategies_dir: Path | None = None,
         backtest_url: str = "http://localhost:8080",
     ):
         self.strategies_dir = strategies_dir or Path("/opt/dev/qstack/strategies")
@@ -47,7 +46,7 @@ class ArtifactBuilder:
         start: str,
         end: str,
         strategy_type: str,
-        optimized_params: Optional[Dict[str, Any]] = None,
+        optimized_params: dict[str, Any] | None = None,
         seasonal_report: str = "",
     ) -> ArtifactPaths:
         """构建完整策略产物"""
@@ -111,17 +110,13 @@ class ArtifactBuilder:
         symbol: str,
         start: str,
         end: str,
-        params: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
         """运行回测，优先直接调用 BacktestEngine，否则走 HTTP 客户端"""
         try:
-            return self._run_backtest_direct(
-                strategy_code, strategy_name, symbol, start, end, params
-            )
+            return self._run_backtest_direct(strategy_code, strategy_name, symbol, start, end, params)
         except Exception:
-            return self._run_backtest_client(
-                strategy_code, strategy_name, symbol, start, end, params
-            )
+            return self._run_backtest_client(strategy_code, strategy_name, symbol, start, end, params)
 
     def _run_backtest_direct(
         self,
@@ -130,8 +125,8 @@ class ArtifactBuilder:
         symbol: str,
         start: str,
         end: str,
-        params: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
         from backtest_engine.core.backtest_engine import BacktestEngine
         from backtest_engine.models.schemas import BacktestRequest, DataConfig, ExecutionConfig
 
@@ -152,8 +147,8 @@ class ArtifactBuilder:
         symbol: str,
         start: str,
         end: str,
-        params: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
         from harness_agent.core.backtest_client import BacktestEngineClient
 
         client = BacktestEngineClient(base_url=self.backtest_url)
@@ -176,8 +171,8 @@ class ArtifactBuilder:
         symbol: str,
         start: str,
         end: str,
-        params: Dict[str, Any],
-        backtest_result: Dict[str, Any],
+        params: dict[str, Any],
+        backtest_result: dict[str, Any],
     ) -> str:
         metrics = backtest_result.get("metrics", {}) or {}
         risk = self._build_risk_check(params, metrics)
@@ -225,8 +220,8 @@ class ArtifactBuilder:
         symbol: str,
         start: str,
         end: str,
-        params: Dict[str, Any],
-        backtest_result: Dict[str, Any],
+        params: dict[str, Any],
+        backtest_result: dict[str, Any],
         seasonal_report: str,
     ) -> str:
         metrics = backtest_result.get("metrics", {}) or {}
@@ -266,16 +261,13 @@ class ArtifactBuilder:
             lines.extend(["## 回测报告", "", f"- {backtest_result['report_url']}", ""])
         return "\n".join(lines)
 
-    def _build_risk_check(self, params: Dict[str, Any], metrics: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_risk_check(self, params: dict[str, Any], metrics: dict[str, Any]) -> dict[str, Any]:
         margin_usage_max = params.get("margin_usage_max", 0.45)
         single_position_max = params.get("position_pct", 0.15)
         daily_loss_limit = params.get("daily_loss_limit", 0.02)
         max_drawdown = metrics.get("max_drawdown", 0.0)
 
-        passed = (
-            single_position_max <= 0.2
-            and max_drawdown < 0.20
-        )
+        passed = single_position_max <= 0.2 and max_drawdown < 0.20
 
         return {
             "margin_usage_max": margin_usage_max,

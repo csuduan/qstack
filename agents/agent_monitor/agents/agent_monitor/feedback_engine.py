@@ -11,9 +11,9 @@
 每条规则包含冷却期，命中后更新记忆并创建研究任务。
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Callable, Dict, List, Optional
 
 from .metrics import Snapshot
 
@@ -21,6 +21,7 @@ from .metrics import Snapshot
 @dataclass
 class TriggerRule:
     """反馈触发规则定义"""
+
     id: str
     name: str
     condition: Callable[["FeedbackContext"], bool]
@@ -32,32 +33,34 @@ class TriggerRule:
 @dataclass
 class TriggerEvent:
     """触发事件"""
+
     rule_id: str
     rule_name: str
     triggered_at: datetime
     priority: str
     action: str
-    details: Dict = field(default_factory=dict)
+    details: dict = field(default_factory=dict)
 
 
 @dataclass
 class FeedbackContext:
     """反馈引擎上下文"""
+
     snapshot: Snapshot
-    history: List[Snapshot] = field(default_factory=list)
-    backtest_metrics: Dict[str, float] = field(default_factory=dict)
+    history: list[Snapshot] = field(default_factory=list)
+    backtest_metrics: dict[str, float] = field(default_factory=dict)
     market_regime: str = "unknown"  # trend | mean_reversion | unknown
 
 
 class FeedbackTriggerEngine:
     """反馈触发引擎"""
 
-    def __init__(self, cooldown_state_file: Optional[str] = None):
+    def __init__(self, cooldown_state_file: str | None = None):
         self.cooldown_state_file = cooldown_state_file
-        self._last_triggered: Dict[str, datetime] = {}
-        self._rules: List[TriggerRule] = self._build_default_rules()
+        self._last_triggered: dict[str, datetime] = {}
+        self._rules: list[TriggerRule] = self._build_default_rules()
 
-    def _build_default_rules(self) -> List[TriggerRule]:
+    def _build_default_rules(self) -> list[TriggerRule]:
         return [
             TriggerRule(
                 id="FR-039",
@@ -101,17 +104,16 @@ class FeedbackTriggerEngine:
             ),
         ]
 
-    def evaluate(self, context: FeedbackContext) -> List[TriggerEvent]:
+    def evaluate(self, context: FeedbackContext) -> list[TriggerEvent]:
         """评估所有规则，返回触发事件列表"""
-        events: List[TriggerEvent] = []
+        events: list[TriggerEvent] = []
         now = datetime.now()
 
         for rule in self._rules:
             # 冷却期检查
             last = self._last_triggered.get(rule.id)
-            if last and rule.cooldown_days > 0:
-                if now - last < timedelta(days=rule.cooldown_days):
-                    continue
+            if last and rule.cooldown_days > 0 and now - last < timedelta(days=rule.cooldown_days):
+                continue
 
             if rule.condition(context):
                 event = TriggerEvent(
@@ -179,7 +181,7 @@ class FeedbackTriggerEngine:
 
         return all(s.execution.fill_rate < 0.80 for s in recent)
 
-    def detect_market_regime(self, prices: List[float]) -> str:
+    def detect_market_regime(self, prices: list[float]) -> str:
         """检测市场机制：简单用价格自相关判断趋势/震荡"""
         if len(prices) < 20:
             return "unknown"

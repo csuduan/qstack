@@ -8,27 +8,26 @@
 import json
 import time
 import uuid
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional, Set
 from queue import Queue
 
-
 VALID_MSG_TYPES = {
-    "message",          # 普通消息
-    "broadcast",        # 广播
-    "task_request",     # 任务请求
-    "task_response",    # 任务响应
-    "shutdown_request", # 关闭请求
-    "shutdown_response",# 关闭确认
-    "plan_proposal",    # 计划提案（需要审批）
-    "plan_approval",    # 计划审批结果
+    "message",  # 普通消息
+    "broadcast",  # 广播
+    "task_request",  # 任务请求
+    "task_response",  # 任务响应
+    "shutdown_request",  # 关闭请求
+    "shutdown_response",  # 关闭确认
+    "plan_proposal",  # 计划提案（需要审批）
+    "plan_approval",  # 计划审批结果
 }
 
 
 @dataclass
 class Message:
     """消息对象"""
+
     msg_id: str
     msg_type: str
     sender: str
@@ -70,7 +69,7 @@ class MessageBus:
     def __init__(self, inbox_dir: Path):
         self.inbox_dir = inbox_dir
         self.inbox_dir.mkdir(parents=True, exist_ok=True)
-        self._local_queues: Dict[str, Queue] = {}  # 内存中的本地队列
+        self._local_queues: dict[str, Queue] = {}  # 内存中的本地队列
 
     def _inbox_path(self, name: str) -> Path:
         return self.inbox_dir / f"{name}.jsonl"
@@ -85,7 +84,7 @@ class MessageBus:
         if msg.recipient in self._local_queues:
             self._local_queues[msg.recipient].put(msg)
 
-    def broadcast(self, sender: str, content: str, recipients: List[str], msg_type: str = "broadcast") -> int:
+    def broadcast(self, sender: str, content: str, recipients: list[str], msg_type: str = "broadcast") -> int:
         """向多个 recipient 广播消息"""
         count = 0
         for name in recipients:
@@ -95,7 +94,7 @@ class MessageBus:
                 count += 1
         return count
 
-    def read_inbox(self, name: str, clear: bool = True) -> List[Message]:
+    def read_inbox(self, name: str, clear: bool = True) -> list[Message]:
         """
         读取并清空收件箱
 
@@ -120,7 +119,7 @@ class MessageBus:
                 try:
                     data = json.loads(line)
                     messages.append(Message(**data))
-                except:
+                except Exception:
                     pass
 
         if clear:
@@ -128,7 +127,7 @@ class MessageBus:
 
         return messages
 
-    def peek_inbox(self, name: str) -> List[Message]:
+    def peek_inbox(self, name: str) -> list[Message]:
         """查看收件箱但不清空"""
         return self.read_inbox(name, clear=False)
 
@@ -138,6 +137,6 @@ class MessageBus:
         self._local_queues[name] = queue
         return queue
 
-    def get_local_queue(self, name: str) -> Optional[Queue]:
+    def get_local_queue(self, name: str) -> Queue | None:
         """获取本地队列"""
         return self._local_queues.get(name)

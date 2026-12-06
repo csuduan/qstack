@@ -8,22 +8,22 @@
 import hashlib
 import json
 import os
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
 class AuditLogEntry:
     """审计日志条目"""
+
     timestamp: str
     agent: str
     action: str
     resource: str
     details: dict
-    decision_chain: Optional[str] = None
-    signature: Optional[str] = None
+    decision_chain: str | None = None
+    signature: str | None = None
 
 
 class AuditLogger:
@@ -31,8 +31,8 @@ class AuditLogger:
 
     def __init__(
         self,
-        log_dir: Optional[Path] = None,
-        secret_key: Optional[str] = None,
+        log_dir: Path | None = None,
+        secret_key: str | None = None,
     ):
         self.log_dir = log_dir or Path("/opt/dev/qstack/artifacts/audit")
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -45,7 +45,7 @@ class AuditLogger:
         action: str,
         resource: str,
         details: dict,
-        decision_chain: Optional[str] = None,
+        decision_chain: str | None = None,
     ) -> AuditLogEntry:
         """记录审计日志"""
         entry = AuditLogEntry(

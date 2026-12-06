@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "backtest-engine",
     "qstack",
+    "agent-bus",
     "sqlalchemy>=2.0.0",
     "gitpython>=3.1.0",
     "pyyaml>=6.0",
@@ -22,6 +23,7 @@ dev = [
 
 [project.scripts]
 agent-deploy = "agents.agent_deploy.workflow:main"
+agent-deploy-service = "agents.agent_deploy.workflow:service_main"
 
 [build-system]
 requires = ["hatchling"]
@@ -36,6 +38,7 @@ package = true
 [tool.uv.sources]
 backtest-engine = { path = "../../backtest_engine" }
 qstack = { path = "../../harness_agent" }
+agent-bus = { path = "../agent_bus" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

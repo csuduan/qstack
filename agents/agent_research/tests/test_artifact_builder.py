@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from agents.agent_research.analysis import SeasonalProfile
 from agents.agent_research.artifact_builder import ArtifactBuilder
 from agents.agent_research.strategy_generator import StrategyGenerator
-from agents.agent_research.analysis import SeasonalProfile
 
 
 @pytest.fixture

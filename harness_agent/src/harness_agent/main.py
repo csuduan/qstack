@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E402
 """
 Harness Agent 主入口 — 完整版（含回测引擎集成）
 
@@ -24,37 +25,70 @@ if os.getenv("ANTHROPIC_BASE_URL"):
 from anthropic import Anthropic
 
 from harness_agent.core import (
-    HarnessAgent, ToolRegistry, ContextManager,
-    SkillLoader, BackgroundManager, SubagentRunner,
-    MessageBus, TeamManager,
-    WORKDIR, MODEL, TASKS_DIR, TRANSCRIPT_DIR, TEAM_DIR,
-    AGENT_NAME, AGENT_ROLE,
+    AGENT_NAME,
+    AGENT_ROLE,
+    MODEL,
+    TASKS_DIR,
+    TEAM_DIR,
+    TRANSCRIPT_DIR,
+    WORKDIR,
+    BackgroundManager,
+    ContextManager,
+    HarnessAgent,
+    MessageBus,
+    SkillLoader,
+    SubagentRunner,
+    TeamManager,
+    ToolRegistry,
 )
 from harness_agent.core.backtest_client import BacktestEngineClient
-from harness_agent.core.qtrader_client import QTraderClient, get_qtrader_client
-from harness_agent.tools import (
-    BashTool, ReadFileTool, WriteFileTool, EditFileTool,
-    TodoTool,
-    TaskCreateTool, TaskUpdateTool, TaskGetTool, TaskListTool,
-    SkillLoadTool,
-    BackgroundRunTool, BackgroundCheckTool,
-    SubagentTool,
-    SendMessageTool, ReadInboxTool, BroadcastTool,
-    ListTeamTool, ShutdownRequestTool, PlanApprovalTool,
-    BacktestSubmitTool, BacktestResultTool, OptimizeSubmitTool,
-    RiskCalcTool, StrategyParamsTool, DataQueryTool,
-    MemoryReadTool, MemoryWriteTool, MemorySearchTool,
-    QTraderHealthTool, QTraderAccountsTool, QTraderPositionsTool,
-    QTraderOrdersTool, QTraderTradesTool, QTraderAlarmsTool,
-    QTraderListStrategiesTool, QTraderStrategyStatusTool,
-    QTraderStartStrategyTool, QTraderStopStrategyTool,
-    QTraderUpdateParamsTool, QTraderPauseTradingTool,
-)
-from harness_agent.tools.todo_tool import TodoManager
-from harness_agent.tools.task_tools import TaskManager
-from harness_agent.core.memory_manager import MemoryManager
 from harness_agent.core.config import MEMORY_DIR
-
+from harness_agent.core.memory_manager import MemoryManager
+from harness_agent.core.qtrader_client import get_qtrader_client
+from harness_agent.tools import (
+    BackgroundCheckTool,
+    BackgroundRunTool,
+    BacktestResultTool,
+    BacktestSubmitTool,
+    BashTool,
+    BroadcastTool,
+    DataQueryTool,
+    EditFileTool,
+    ListTeamTool,
+    MemoryReadTool,
+    MemorySearchTool,
+    MemoryWriteTool,
+    OptimizeSubmitTool,
+    PlanApprovalTool,
+    QTraderAccountsTool,
+    QTraderAlarmsTool,
+    QTraderHealthTool,
+    QTraderListStrategiesTool,
+    QTraderOrdersTool,
+    QTraderPauseTradingTool,
+    QTraderPositionsTool,
+    QTraderStartStrategyTool,
+    QTraderStopStrategyTool,
+    QTraderStrategyStatusTool,
+    QTraderTradesTool,
+    QTraderUpdateParamsTool,
+    ReadFileTool,
+    ReadInboxTool,
+    RiskCalcTool,
+    SendMessageTool,
+    ShutdownRequestTool,
+    SkillLoadTool,
+    StrategyParamsTool,
+    SubagentTool,
+    TaskCreateTool,
+    TaskGetTool,
+    TaskListTool,
+    TaskUpdateTool,
+    TodoTool,
+    WriteFileTool,
+)
+from harness_agent.tools.task_tools import TaskManager
+from harness_agent.tools.todo_tool import TodoManager
 
 # 回测引擎配置
 BACKTEST_ENDPOINT = os.getenv("BACKTEST_ENDPOINT", "http://localhost:8080")
@@ -92,7 +126,9 @@ def build_agent() -> HarnessAgent:
         "bash": lambda command: BashTool(WORKDIR).execute(command=command),
         "read_file": lambda path: ReadFileTool(WORKDIR).execute(path=path),
         "write_file": lambda path, content: WriteFileTool(WORKDIR).execute(path=path, content=content),
-        "edit_file": lambda path, old_text, new_text: EditFileTool(WORKDIR).execute(path=path, old_text=old_text, new_text=new_text),
+        "edit_file": lambda path, old_text, new_text: EditFileTool(WORKDIR).execute(
+            path=path, old_text=old_text, new_text=new_text
+        ),
     }
     subagent_runner = SubagentRunner(client, MODEL, subagent_tool_handlers)
 
@@ -158,8 +194,14 @@ def build_agent() -> HarnessAgent:
     context_manager = ContextManager(client=client, model=MODEL)
 
     # ── 构建系统提示词（含 skill 列表）─────────────
-    bt_status = "connected" if bt_client.health_check() else "offline (start with: uv run --directory ../backtest_engine python -m backtest_engine.api.service)"
-    qtrader_status = "connected" if qtrader_client.health_check() else "offline (check QTRADER_BASE_URL and credentials)"
+    bt_status = (
+        "connected"
+        if bt_client.health_check()
+        else "offline (start with: uv run --directory ../backtest_engine python -m backtest_engine.api.service)"
+    )
+    qtrader_status = (
+        "connected" if qtrader_client.health_check() else "offline (check QTRADER_BASE_URL and credentials)"
+    )
     system_prompt = f"""You are {AGENT_NAME}, a {AGENT_ROLE} at {WORKDIR}.
 
 Backtest engine: {bt_status}
@@ -211,7 +253,9 @@ def repl():
     print(f"Working directory: {WORKDIR}")
     print(f"Model: {MODEL}")
     print(f"Backtest endpoint: {BACKTEST_ENDPOINT}")
-    qtrader_status = "connected" if get_qtrader_client().health_check() else "offline (check QTRADER_BASE_URL and credentials)"
+    qtrader_status = (
+        "connected" if get_qtrader_client().health_check() else "offline (check QTRADER_BASE_URL and credentials)"
+    )
     print(f"qtrader: {qtrader_status}")
     print("Commands: /compact /tasks /skills /bg /team /inbox /memory /summary /clear /q\n")
 
@@ -259,7 +303,6 @@ def repl():
             continue
 
         if cmd == "/inbox":
-            import json
             msgs = agent.bus.read_inbox(AGENT_NAME)
             if msgs:
                 for m in msgs:

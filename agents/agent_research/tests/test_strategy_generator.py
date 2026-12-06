@@ -2,8 +2,8 @@
 Tests for agent_research.strategy_generator
 """
 
-from agents.agent_research.strategy_generator import StrategyGenerator
 from agents.agent_research.analysis import SeasonalProfile
+from agents.agent_research.strategy_generator import StrategyGenerator
 
 
 def test_generate_seasonal_strategy():

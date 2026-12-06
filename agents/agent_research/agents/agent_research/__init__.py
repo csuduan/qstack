@@ -11,7 +11,7 @@ agent_research — 策略研究 Agent
     uv run python -m agents.agent_research.workflow "研究螺纹钢季节性规律，开发一条策略"
 """
 
-from .workflow import ResearchWorkflow, ResearchTask
 from .artifact_builder import ArtifactBuilder
+from .workflow import ResearchTask, ResearchWorkflow
 
 __all__ = ["ResearchWorkflow", "ResearchTask", "ArtifactBuilder"]

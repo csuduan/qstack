@@ -4,27 +4,31 @@ agent_research 工作流编排
 将任务解析、数据分析、策略生成、产物构建、Git 提交串联成完整流程。
 """
 
-import os
+import argparse
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
-from .task_parser import TaskParser, ResearchTask
-from .analysis import DataLoader, SeasonalAnalyzer, FactorAnalyzer, ParameterOptimizer
-from .strategy_generator import StrategyGenerator
+from agent_bus.bus import ZeroMQBus
+from agent_bus.channels import RESEARCH_RESULT, SUPERVISOR_TASK
+from agent_bus.envelope import MessageEnvelope, Priority
+
+from .analysis import DataLoader, FactorAnalyzer, ParameterOptimizer, SeasonalAnalyzer
 from .artifact_builder import ArtifactBuilder, ArtifactPaths
-from .git_submitter import GitSubmitter, GitSubmitResult
+from .git_submitter import GitSubmitResult, GitSubmitter
+from .strategy_generator import StrategyGenerator
+from .task_parser import ResearchTask, TaskParser
 
 
 @dataclass
 class ResearchResult:
     """研究工作流结果"""
+
     task: ResearchTask
     artifact_paths: ArtifactPaths
-    git_result: Optional[GitSubmitResult] = None
+    git_result: GitSubmitResult | None = None
     success: bool = True
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class ResearchWorkflow:
@@ -32,7 +36,7 @@ class ResearchWorkflow:
 
     def __init__(
         self,
-        strategies_dir: Optional[Path] = None,
+        strategies_dir: Path | None = None,
         backtest_url: str = "http://localhost:8080",
         use_mock_data: bool = False,
     ):
@@ -74,7 +78,7 @@ class ResearchWorkflow:
 
             # 3. 分析
             seasonal_profile = self.seasonal_analyzer.analyze(df)
-            factor_profile = self.factor_analyzer.analyze(df)
+            self.factor_analyzer.analyze(df)
 
             # 4. 参数优化
             strategy_code_draft = self.strategy_generator.generate(
@@ -148,14 +152,12 @@ class ResearchWorkflow:
         self,
         strategy_name: str,
         artifact_paths: ArtifactPaths,
-    ) -> Optional[GitSubmitResult]:
+    ) -> GitSubmitResult | None:
         """提交到 Git（仅在仓库可用时执行）"""
+        from importlib.util import find_spec
+
         repo_path = Path("/opt/dev/qstack")
-        try:
-            import git
-            if not (repo_path / ".git").exists():
-                return None
-        except ImportError:
+        if find_spec("git") is None or not (repo_path / ".git").exists():
             return None
 
         submitter = GitSubmitter(repo_path=repo_path)
@@ -169,7 +171,7 @@ class ResearchWorkflow:
         self,
         task: ResearchTask,
         artifact_paths: ArtifactPaths,
-        git_result: Optional[GitSubmitResult],
+        git_result: GitSubmitResult | None,
     ):
         """写入项目记忆文件"""
         progress_path = Path("/opt/dev/qstack/memory/progress.md")
@@ -188,16 +190,82 @@ class ResearchWorkflow:
         if artifact_paths.report_url:
             lines.append(f"- **回测报告**: {artifact_paths.report_url}")
         if git_result:
-            lines.extend([
-                f"- **Git 分支**: `{git_result.branch}`",
-                f"- **Commit**: `{git_result.commit_hash[:8]}`",
-            ])
+            lines.extend(
+                [
+                    f"- **Git 分支**: `{git_result.branch}`",
+                    f"- **Commit**: `{git_result.commit_hash[:8]}`",
+                ]
+            )
             if git_result.pr_url:
                 lines.append(f"- **PR**: {git_result.pr_url}")
         lines.append("")
 
         with progress_path.open("a", encoding="utf-8") as f:
             f.write("\n".join(lines))
+
+
+def service_main():
+    """research Agent 服务入口：监听 supervisor 任务并执行研究。"""
+    parser = argparse.ArgumentParser(description="agent_research 服务入口")
+    parser.add_argument("--mock-data", action="store_true", help="使用模拟数据")
+    parser.add_argument("--backtest-url", default="http://localhost:8080", help="回测引擎地址")
+    parser.add_argument("--transport", default="ipc", choices=["ipc", "tcp"], help="Agent Bus 传输方式")
+    args = parser.parse_args()
+
+    workflow = ResearchWorkflow(
+        use_mock_data=args.mock_data,
+        backtest_url=args.backtest_url,
+    )
+
+    bus = ZeroMQBus(agent_name="research", transport=args.transport)
+    bus.bind()
+    bus.subscribe(SUPERVISOR_TASK, "supervisor", lambda env: _handle_supervisor_task(env, workflow, bus))
+    bus.start()
+
+    # 服务启动后保持运行，等待任务
+    try:
+        while True:
+            import time
+
+            time.sleep(1)
+    finally:
+        bus.stop()
+
+
+def _handle_supervisor_task(
+    envelope: MessageEnvelope,
+    workflow: ResearchWorkflow,
+    bus: ZeroMQBus,
+) -> None:
+    """处理 supervisor 下发的研究任务。"""
+    payload = envelope.payload
+    description = payload.get("description", "")
+    source = payload.get("source", "supervisor")
+    priority = payload.get("priority", "P2")
+
+    result = workflow.run(description, source=source, priority=priority)
+
+    response_payload = {
+        "task_id": envelope.msg_id,
+        "success": result.success,
+        "strategy_dir": str(result.artifact_paths.strategy_dir),
+    }
+    if result.git_result:
+        response_payload["branch"] = result.git_result.branch
+        response_payload["pr_url"] = result.git_result.pr_url
+    if result.error:
+        response_payload["error"] = result.error
+
+    bus.publish(
+        RESEARCH_RESULT,
+        MessageEnvelope.create(
+            source="research",
+            channel=RESEARCH_RESULT,
+            payload=response_payload,
+            correlation_id=envelope.msg_id,
+            priority=Priority.P0 if not result.success else Priority.P2,
+        ),
+    )
 
 
 if __name__ == "__main__":

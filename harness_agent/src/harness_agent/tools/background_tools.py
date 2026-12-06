@@ -2,8 +2,8 @@
 后台任务工具
 """
 
-from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 from ..core.background_manager import BackgroundManager
+from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
 
 class BackgroundRunTool(BaseTool):
@@ -30,9 +30,7 @@ class BackgroundRunTool(BaseTool):
     def execute(self, command: str, timeout: int = 300, **kwargs) -> ToolResult:
         try:
             task_id = self.manager.submit(command, timeout)
-            return ToolResult(
-                content=f"Background task {task_id} started: {command[:80]}"
-            )
+            return ToolResult(content=f"Background task {task_id} started: {command[:80]}")
         except Exception as e:
             return ToolResult(content="", success=False, error=str(e))
 
@@ -61,7 +59,5 @@ class BackgroundCheckTool(BaseTool):
             task = self.manager.get(task_id)
             if not task:
                 return ToolResult(content="", success=False, error=f"Unknown task: {task_id}")
-            return ToolResult(
-                content=f"[{task.status}] {task.command[:60]}\nResult: {task.result[:500]}"
-            )
+            return ToolResult(content=f"[{task.status}] {task.command[:60]}\nResult: {task.result[:500]}")
         return ToolResult(content=self.manager.render_list())

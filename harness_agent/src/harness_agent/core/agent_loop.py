@@ -17,21 +17,30 @@ Harness Agent 核心循环
 - 错误恢复 (s11)
 """
 
-import json
 import time
-from typing import List, Dict, Any, Optional
-from pathlib import Path
+from datetime import datetime, timedelta
+from typing import Any
 
 from anthropic import Anthropic
 
 from .config import (
-    WORKDIR, MODEL, FALLBACK_MODEL, DEFAULT_MAX_TOKENS, ESCALATED_MAX_TOKENS,
-    TOKEN_THRESHOLD, MAX_RETRIES, MAX_CONSECUTIVE_529, MAX_RECOVERY_RETRIES,
-    BASE_DELAY_MS, TRANSCRIPT_DIR, AGENT_NAME, AGENT_ROLE,
+    AGENT_NAME,
+    AGENT_ROLE,
+    BASE_DELAY_MS,
+    DEFAULT_MAX_TOKENS,
+    ESCALATED_MAX_TOKENS,
+    FALLBACK_MODEL,
+    MAX_CONSECUTIVE_529,
+    MAX_RETRIES,
+    MODEL,
+    TOKEN_THRESHOLD,
+    TRANSCRIPT_DIR,
+    WORKDIR,
 )
-from .tool_base import ToolRegistry, ToolResult
 from .context_manager import ContextManager
-from .exceptions import RetryableError, PermanentError
+from .exceptions import PermanentError, RetryableError
+from .memory_manager import MemoryEntry
+from .tool_base import ToolRegistry
 
 
 class HarnessAgent:
@@ -70,7 +79,7 @@ class HarnessAgent:
         self.system_prompt = system_prompt or self._build_system_prompt()
 
         # 运行状态
-        self.messages: List[Dict[str, Any]] = []
+        self.messages: list[dict[str, Any]] = []
         self.consecutive_529 = 0
         self.todo_nag_counter = 0
         self.session_start = time.time()
@@ -131,9 +140,7 @@ Guidelines:
 
             if self.context.estimate_tokens(self.messages) > TOKEN_THRESHOLD:
                 print("[auto-compact triggered]")
-                self.messages = self.context.auto_compact(
-                    self.messages, TRANSCRIPT_DIR
-                )
+                self.messages = self.context.auto_compact(self.messages, TRANSCRIPT_DIR)
 
             # ── 2. LLM 调用 ──────────────────────────────
             response = self._call_llm()
@@ -156,37 +163,27 @@ Guidelines:
             if self.background:
                 notifs = self.background.drain_notifications()
                 if notifs:
-                    txt = "\n".join(
-                        f"[bg:{n.task_id}] {n.status}: {n.result[:200]}"
-                        for n in notifs
-                    )
-                    results.append({
-                        "type": "text",
-                        "text": f"<background-results>\n{txt}\n</background-results>"
-                    })
+                    txt = "\n".join(f"[bg:{n.task_id}] {n.status}: {n.result[:200]}" for n in notifs)
+                    results.append({"type": "text", "text": f"<background-results>\n{txt}\n</background-results>"})
 
             # ── 6. 收件箱消息 ─────────────────────────────
             if self.bus:
                 msgs = self.bus.read_inbox(AGENT_NAME)
                 if msgs:
                     lines = [f"[{m.msg_type}] from {m.sender}: {m.content}" for m in msgs]
-                    results.append({
-                        "type": "text",
-                        "text": f"<inbox>\n{chr(10).join(lines)}\n</inbox>"
-                    })
+                    results.append({"type": "text", "text": f"<inbox>\n{chr(10).join(lines)}\n</inbox>"})
 
             # ── 7. Todo 提醒 ─────────────────────────────
             if self.todo and self.todo.has_open_items():
-                used_todo = any(
-                    block.type == "tool_use" and block.name == "TodoWrite"
-                    for block in response.content
-                )
+                used_todo = any(block.type == "tool_use" and block.name == "TodoWrite" for block in response.content)
                 self.todo_nag_counter = 0 if used_todo else self.todo_nag_counter + 1
                 if self.todo_nag_counter >= 3:
-                    results.append({
-                        "type": "text",
-                        "text": "<reminder>You have open todo items. Please update them when ready.</reminder>"
-                    })
+                    results.append(
+                        {
+                            "type": "text",
+                            "text": "<reminder>You have open todo items. Please update them when ready.</reminder>",
+                        }
+                    )
                     self.todo_nag_counter = 0
 
             # ── 6. 将结果反馈给模型 ──────────────────────
@@ -220,18 +217,18 @@ Guidelines:
                     if self.consecutive_529 >= MAX_CONSECUTIVE_529:
                         # 切换到降级模式
                         return self._fallback_call()
-                    delay = BASE_DELAY_MS * (2 ** attempt) / 1000
+                    delay = BASE_DELAY_MS * (2**attempt) / 1000
                     time.sleep(delay)
                     continue
 
                 # 其他可重试错误
                 if any(x in error_str for x in ["timeout", "connection", "temporarily"]):
-                    delay = BASE_DELAY_MS * (2 ** attempt) / 1000
+                    delay = BASE_DELAY_MS * (2**attempt) / 1000
                     time.sleep(delay)
                     continue
 
                 # 不可恢复的错误
-                raise PermanentError(f"LLM call failed: {e}")
+                raise PermanentError(f"LLM call failed: {e}") from e
 
         # 重试用尽
         if self.consecutive_529 >= MAX_CONSECUTIVE_529:
@@ -262,7 +259,7 @@ Guidelines:
                 max_tokens=ESCALATED_MAX_TOKENS,
             )
 
-    def _execute_tools(self, content) -> List[Dict[str, Any]]:
+    def _execute_tools(self, content) -> list[dict[str, Any]]:
         """
         执行工具调用
 
@@ -290,18 +287,22 @@ Guidelines:
                 if len(output) > 50000:
                     output = output[:50000] + f"\n... ({len(output) - 50000} more chars truncated)"
 
-                results.append({
-                    "type": "tool_result",
-                    "tool_use_id": tool_id,
-                    "content": output,
-                })
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": tool_id,
+                        "content": output,
+                    }
+                )
 
             except Exception as e:
-                results.append({
-                    "type": "tool_result",
-                    "tool_use_id": tool_id,
-                    "content": f"Error: {e}",
-                })
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": tool_id,
+                        "content": f"Error: {e}",
+                    }
+                )
 
         return results
 
@@ -404,25 +405,24 @@ Guidelines:
         在特定工具执行后自动捕获学习/进展到记忆。
         触发工具: backtest_submit, optimize_submit, task_create
         """
-        CAPTURE_TOOLS = {"backtest_submit", "optimize_submit", "task_create"}
+        capture_tools = {"backtest_submit", "optimize_submit", "task_create"}
 
         for block in content:
             if block.type != "tool_use":
                 continue
-            if block.name not in CAPTURE_TOOLS:
+            if block.name not in capture_tools:
                 continue
 
-            from datetime import datetime, timedelta
-            from .memory_manager import MemoryEntry
-
             input_summary = str(block.input)[:120]
-            self.memory.add(MemoryEntry(
-                memory_type="progress",
-                content=f"{block.name}: {input_summary}",
-                source=block.name,
-                tags=[block.name],
-                expires_at=(datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"),
-            ))
+            self.memory.add(
+                MemoryEntry(
+                    memory_type="progress",
+                    content=f"{block.name}: {input_summary}",
+                    source=block.name,
+                    tags=[block.name],
+                    expires_at=(datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"),
+                )
+            )
 
     def summarize_session(self) -> str:
         """
@@ -446,27 +446,32 @@ Guidelines:
                 kw in content.lower() for kw in ["wrong", "incorrect", "not right", "fix", "correction"]
             ):
                 snippet = content[:200].replace("\n", " ")
-                self.memory.add(MemoryEntry(
-                    memory_type="lesson",
-                    content=f"User corrected: {snippet}",
-                    source="session_summary",
-                ))
+                self.memory.add(
+                    MemoryEntry(
+                        memory_type="lesson",
+                        content=f"User corrected: {snippet}",
+                        source="session_summary",
+                    )
+                )
                 learnings += 1
 
             # 成功回测模式
             if msg.get("role") == "assistant" and "sharpe" in content.lower() and "backtest" in content.lower():
                 # 从回复中提取策略名（简单启发式）
                 import re
+
                 strategy_match = re.search(r'strategy["\']?\s*[:=]\s*["\']?([\w_]+)', content, re.I)
                 if strategy_match:
                     strategy_name = strategy_match.group(1)
-                    self.memory.add(MemoryEntry(
-                        memory_type="progress",
-                        content=f"Backtest completed for {strategy_name}",
-                        source="session_summary",
-                        tags=["backtest", strategy_name],
-                        expires_at=(datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"),
-                    ))
+                    self.memory.add(
+                        MemoryEntry(
+                            memory_type="progress",
+                            content=f"Backtest completed for {strategy_name}",
+                            source="session_summary",
+                            tags=["backtest", strategy_name],
+                            expires_at=(datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"),
+                        )
+                    )
                     learnings += 1
 
         stats = self.memory.cleanup()

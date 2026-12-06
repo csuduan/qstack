@@ -4,18 +4,20 @@
 """
 
 import asyncio
-from typing import Dict
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from ..models.schemas import (
-    BacktestRequest, BacktestResult, OptimizeRequest, OptimizeResult,
-    JobResponse, JobStatus,
-)
 from ..core.backtest_engine import BacktestEngine
-
+from ..models.schemas import (
+    BacktestRequest,
+    BacktestResult,
+    JobResponse,
+    JobStatus,
+    OptimizeRequest,
+    OptimizeResult,
+)
 
 app = FastAPI(
     title="Backtest Engine",
@@ -32,8 +34,8 @@ app.add_middleware(
 )
 
 # 内存中的任务存储（生产环境应使用 Redis/DB）
-jobs: Dict[str, BacktestResult] = {}
-optimize_jobs: Dict[str, OptimizeResult] = {}
+jobs: dict[str, BacktestResult] = {}
+optimize_jobs: dict[str, OptimizeResult] = {}
 
 
 @app.get("/health")
@@ -136,6 +138,7 @@ async def get_optimization_result(job_id: str):
 
 # ── 后台任务 ──────────────────────────────────
 
+
 async def _run_backtest(engine: BacktestEngine, job_id: str):
     """在后台运行回测"""
     try:
@@ -167,7 +170,7 @@ async def _run_optimization(request: OptimizeRequest, job_id: str):
         best_score = -float("inf")
 
         for combo in itertools.product(*param_values):
-            params = dict(zip(param_names, combo))
+            params = dict(zip(param_names, combo, strict=True))
 
             bt_request = BacktestRequest(
                 strategy_code=request.strategy_code,
@@ -181,11 +184,13 @@ async def _run_optimization(request: OptimizeRequest, job_id: str):
 
             if result.status == "completed":
                 score = result.metrics.sharpe
-                all_results.append({
-                    "params": params,
-                    "metrics": result.metrics.model_dump(),
-                    "score": score,
-                })
+                all_results.append(
+                    {
+                        "params": params,
+                        "metrics": result.metrics.model_dump(),
+                        "score": score,
+                    }
+                )
 
                 if score > best_score:
                     best_score = score
@@ -212,4 +217,5 @@ async def _run_optimization(request: OptimizeRequest, job_id: str):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8080)

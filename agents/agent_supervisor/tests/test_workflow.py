@@ -5,8 +5,8 @@ Tests for agent_supervisor.workflow
 import tempfile
 from pathlib import Path
 
-from agents.agent_supervisor.workflow import SupervisorWorkflow
 from agents.agent_supervisor.scheduler import TaskType
+from agents.agent_supervisor.workflow import SupervisorWorkflow
 
 
 def test_submit_and_run():

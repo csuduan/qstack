@@ -3,24 +3,24 @@ Harness Agent 核心模块
 """
 
 from .agent_loop import HarnessAgent
-from .tool_base import ToolRegistry, BaseTool, ToolDefinition, ToolResult
+from .background_manager import BackgroundManager
+from .config import AGENT_NAME, AGENT_ROLE, MODEL, TASKS_DIR, TEAM_DIR, TRANSCRIPT_DIR, WORKDIR
 from .context_manager import ContextManager
-from .config import WORKDIR, MODEL, AGENT_NAME, AGENT_ROLE, TASKS_DIR, TRANSCRIPT_DIR, TEAM_DIR
+from .data_service import DataProviderError, DataService, RicequantProvider, TqSdkProvider
 from .exceptions import (
     AgentError,
+    PermanentError,
+    RetryableError,
     ToolError,
     ToolNotFoundError,
-    RetryableError,
-    PermanentError,
 )
-from .skill_loader import SkillLoader, Skill
-from .background_manager import BackgroundManager
-from .subagent import SubagentRunner
-from .message_bus import MessageBus, Message
-from .team_manager import TeamManager, Teammate
-from .memory_manager import MemoryManager, MemoryEntry
-from .data_service import DataService, TqSdkProvider, RicequantProvider, DataProviderError
+from .memory_manager import MemoryEntry, MemoryManager
+from .message_bus import Message, MessageBus
 from .qtrader_client import QTraderClient, QTraderError
+from .skill_loader import Skill, SkillLoader
+from .subagent import SubagentRunner
+from .team_manager import TeamManager, Teammate
+from .tool_base import BaseTool, ToolDefinition, ToolRegistry, ToolResult
 
 __all__ = [
     "HarnessAgent",

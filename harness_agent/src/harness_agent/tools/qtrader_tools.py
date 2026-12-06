@@ -9,10 +9,9 @@ qtrader 工具组 — 部署 + 监控合并
 """
 
 import json
-from typing import Optional
 
-from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 from ..core.qtrader_client import QTraderClient, get_qtrader_client
+from ..core.tool_base import BaseTool, ToolDefinition, ToolResult
 
 
 def _json_dump(data) -> str:
@@ -23,7 +22,7 @@ def _json_dump(data) -> str:
 class QTraderHealthTool(BaseTool):
     """检查 qtrader Manager 健康状态"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -49,7 +48,7 @@ class QTraderHealthTool(BaseTool):
 class QTraderAccountsTool(BaseTool):
     """查询所有账户资金状态"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -71,7 +70,7 @@ class QTraderAccountsTool(BaseTool):
 class QTraderPositionsTool(BaseTool):
     """查询指定账户持仓"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -99,7 +98,7 @@ class QTraderPositionsTool(BaseTool):
 class QTraderOrdersTool(BaseTool):
     """查询指定账户订单"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -132,7 +131,7 @@ class QTraderOrdersTool(BaseTool):
 class QTraderTradesTool(BaseTool):
     """查询指定账户成交"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -150,9 +149,10 @@ class QTraderTradesTool(BaseTool):
             },
         )
 
-    def execute(self, account_id: str, date: Optional[str] = None, **kwargs) -> ToolResult:
+    def execute(self, account_id: str, date: str | None = None, **kwargs) -> ToolResult:
         try:
             from datetime import date as dt
+
             if not date:
                 date = dt.today().isoformat()
             trades = self.client.get_trades(account_id, date=date)
@@ -164,7 +164,7 @@ class QTraderTradesTool(BaseTool):
 class QTraderAlarmsTool(BaseTool):
     """查询指定账户告警"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -196,7 +196,7 @@ class QTraderAlarmsTool(BaseTool):
 class QTraderListStrategiesTool(BaseTool):
     """列出指定账户的策略"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -222,7 +222,7 @@ class QTraderListStrategiesTool(BaseTool):
 class QTraderStrategyStatusTool(BaseTool):
     """查询指定策略状态"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -251,7 +251,7 @@ class QTraderStrategyStatusTool(BaseTool):
 class QTraderStartStrategyTool(BaseTool):
     """启动策略"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -280,7 +280,7 @@ class QTraderStartStrategyTool(BaseTool):
 class QTraderStopStrategyTool(BaseTool):
     """停止策略"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -309,7 +309,7 @@ class QTraderStopStrategyTool(BaseTool):
 class QTraderUpdateParamsTool(BaseTool):
     """更新策略参数（内存热更）"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property
@@ -351,7 +351,7 @@ class QTraderUpdateParamsTool(BaseTool):
 class QTraderPauseTradingTool(BaseTool):
     """暂停/恢复账户交易"""
 
-    def __init__(self, client: Optional[QTraderClient] = None):
+    def __init__(self, client: QTraderClient | None = None):
         self.client = client or get_qtrader_client()
 
     @property

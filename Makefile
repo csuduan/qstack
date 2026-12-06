@@ -7,6 +7,7 @@ RESEARCH_DIR := $(PROJECT_ROOT)/agents/agent_research
 MONITOR_DIR := $(PROJECT_ROOT)/agents/agent_monitor
 DEPLOY_DIR := $(PROJECT_ROOT)/agents/agent_deploy
 SUPERVISOR_DIR := $(PROJECT_ROOT)/agents/agent_supervisor
+BUS_DIR := $(PROJECT_ROOT)/agents/agent_bus
 AUDIT_DIR := $(PROJECT_ROOT)/audit
 
 help: ## 显示可用命令
@@ -20,6 +21,7 @@ sync: ## 安装生产依赖
 	cd $(MONITOR_DIR) && uv sync
 	cd $(DEPLOY_DIR) && uv sync
 	cd $(SUPERVISOR_DIR) && uv sync
+	cd $(BUS_DIR) && uv sync
 	cd $(AUDIT_DIR) && uv sync
 
 sync-dev: ## 安装开发依赖（含测试、lint 工具）
@@ -29,9 +31,10 @@ sync-dev: ## 安装开发依赖（含测试、lint 工具）
 	cd $(MONITOR_DIR) && uv sync --extra dev
 	cd $(DEPLOY_DIR) && uv sync --extra dev
 	cd $(SUPERVISOR_DIR) && uv sync --extra dev
+	cd $(BUS_DIR) && uv sync --extra dev
 	cd $(AUDIT_DIR) && uv sync --extra dev
 
-test: test-be test-ha test-research test-monitor test-deploy test-supervisor test-audit ## 运行所有测试
+test: test-be test-ha test-research test-monitor test-deploy test-supervisor test-bus test-audit ## 运行所有测试
 
 test-be: ## 运行回测引擎测试
 	cd $(BE_DIR) && uv run pytest tests/ -v
@@ -51,10 +54,13 @@ test-deploy: ## 运行部署 Agent 测试
 test-supervisor: ## 运行监管 Agent 测试
 	cd $(SUPERVISOR_DIR) && uv run pytest tests/ -v
 
+test-bus: ## 运行 Agent Bus 测试
+	cd $(BUS_DIR) && uv run pytest tests/ -v
+
 test-audit: ## 运行审计模块测试
 	cd $(AUDIT_DIR) && uv run pytest tests/ -v
 
-lint: lint-be lint-ha lint-research lint-monitor lint-deploy lint-supervisor lint-audit ## 运行所有 lint
+lint: lint-be lint-ha lint-research lint-monitor lint-deploy lint-supervisor lint-bus lint-audit ## 运行所有 lint
 
 lint-be: ## 格式化并检查回测引擎
 	cd $(BE_DIR) && uv run ruff check . && uv run ruff format --check .
@@ -74,6 +80,9 @@ lint-deploy: ## 格式化并检查部署 Agent
 lint-supervisor: ## 格式化并检查监管 Agent
 	cd $(SUPERVISOR_DIR) && uv run ruff check . && uv run ruff format --check .
 
+lint-bus: ## 格式化并检查 Agent Bus
+	cd $(BUS_DIR) && uv run ruff check . && uv run ruff format --check .
+
 lint-audit: ## 格式化并检查审计模块
 	cd $(AUDIT_DIR) && uv run ruff check . && uv run ruff format --check .
 
@@ -84,6 +93,7 @@ format: ## 自动格式化所有代码
 	cd $(MONITOR_DIR) && uv run ruff format .
 	cd $(DEPLOY_DIR) && uv run ruff format .
 	cd $(SUPERVISOR_DIR) && uv run ruff format .
+	cd $(BUS_DIR) && uv run ruff format .
 	cd $(AUDIT_DIR) && uv run ruff format .
 
 start-be: ## 启动回测引擎服务（端口 8080）

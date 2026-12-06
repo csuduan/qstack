@@ -12,12 +12,14 @@ from agents.agent_deploy.config_center import ConfigCenter
 
 @pytest.fixture
 def config_center():
-    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-    db_url = f"sqlite:///{tmp.name}"
-    center = ConfigCenter(db_url=db_url)
-    yield center
-    center.close()
-    Path(tmp.name).unlink(missing_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
+        db_url = f"sqlite:///{tmp.name}"
+        center = ConfigCenter(db_url=db_url)
+        try:
+            yield center
+        finally:
+            center.close()
+            Path(tmp.name).unlink(missing_ok=True)
 
 
 def test_set_and_get_config(config_center):

@@ -9,10 +9,9 @@
 
 import hashlib
 import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
 
 
 @dataclass
@@ -22,9 +21,9 @@ class MemoryEntry:
     content: str
     memory_type: str  # user | strategy | anomaly | decision | lesson | progress
     created_at: str = field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d"))
-    updated_at: Optional[str] = None
-    resolved_at: Optional[str] = None
-    expires_at: Optional[str] = None
+    updated_at: str | None = None
+    resolved_at: str | None = None
+    expires_at: str | None = None
     source: str = ""
     tags: list = field(default_factory=list)
 
@@ -75,7 +74,7 @@ class MemoryManager:
         self.memory_dir = memory_dir
         self.memory_dir.mkdir(parents=True, exist_ok=True)
         self.max_index_lines = max_index_lines
-        self._type_cache_data: Dict[str, List[MemoryEntry]] = {}
+        self._type_cache_data: dict[str, list[MemoryEntry]] = {}
 
     # ── 核心 CRUD ─────────────────────────────────────────
 
@@ -85,16 +84,14 @@ class MemoryManager:
         返回 True 表示新增，False 表示重复/合并。
         """
         existing = self.get(entry.memory_type, entry.fingerprint)
-        if existing:
-            # 内容相似度 > 80% 视为重复
-            if self._similarity(existing.content, entry.content) > 0.8:
-                # 合并 tags
-                merged_tags = list(set(existing.tags + entry.tags))
-                if merged_tags != existing.tags:
-                    existing.tags = merged_tags
-                    existing.updated_at = datetime.now().strftime("%Y-%m-%d")
-                    self._save_type(entry.memory_type)
-                return False
+        if existing and self._similarity(existing.content, entry.content) > 0.8:
+            # 合并 tags
+            merged_tags = list(set(existing.tags + entry.tags))
+            if merged_tags != existing.tags:
+                existing.tags = merged_tags
+                existing.updated_at = datetime.now().strftime("%Y-%m-%d")
+                self._save_type(entry.memory_type)
+            return False
 
         entries = self._load_type(entry.memory_type)
         entries.append(entry)
@@ -102,7 +99,7 @@ class MemoryManager:
         self._rebuild_index()
         return True
 
-    def get(self, memory_type: str, fingerprint: str) -> Optional[MemoryEntry]:
+    def get(self, memory_type: str, fingerprint: str) -> MemoryEntry | None:
         """通过类型和指纹精确查找"""
         entries = self._load_type(memory_type)
         for e in entries:
@@ -144,7 +141,7 @@ class MemoryManager:
 
     # ── 检索 ──────────────────────────────────────────────
 
-    def search(self, query: str, memory_type: Optional[str] = None, limit: int = 10) -> List[MemoryEntry]:
+    def search(self, query: str, memory_type: str | None = None, limit: int = 10) -> list[MemoryEntry]:
         """关键词搜索，返回按相关性排序的结果"""
         query_terms = set(query.lower().split())
         scored = []
@@ -163,7 +160,7 @@ class MemoryManager:
         scored.sort(key=lambda x: x[0], reverse=True)
         return [e for _, e in scored[:limit]]
 
-    def get_relevant_for_context(self, user_input: str, max_entries: int = 15) -> List[MemoryEntry]:
+    def get_relevant_for_context(self, user_input: str, max_entries: int = 15) -> list[MemoryEntry]:
         """
         选择应注入 LLM 上下文的记忆。
         优先：user > 未解决 anomaly > strategy > 其他
@@ -217,7 +214,7 @@ class MemoryManager:
 
     # ── 维护 ──────────────────────────────────────────────
 
-    def cleanup(self) -> Dict[str, int]:
+    def cleanup(self) -> dict[str, int]:
         """
         清理：过期条目、去重、修剪索引。
         返回统计 {"removed": N, "deduplicated": M}
@@ -254,10 +251,7 @@ class MemoryManager:
             # 3. 已解决异常：超过 30 天移除
             if mtype == "anomaly":
                 cutoff = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
-                entries[:] = [
-                    e for e in entries
-                    if not (e.is_resolved and e.resolved_at and e.resolved_at < cutoff)
-                ]
+                entries[:] = [e for e in entries if not (e.is_resolved and e.resolved_at and e.resolved_at < cutoff)]
                 removed += original_len - len(entries)
 
             self._save_type(mtype)
@@ -268,7 +262,7 @@ class MemoryManager:
 
     # ── 内部：文件读写 ────────────────────────────────────
 
-    def _load_type(self, memory_type: str) -> List[MemoryEntry]:
+    def _load_type(self, memory_type: str) -> list[MemoryEntry]:
         """从缓存或文件加载某类型的全部记忆"""
         if memory_type in self._type_cache_data:
             return self._type_cache_data[memory_type]
@@ -295,7 +289,7 @@ class MemoryManager:
         text = self._render_entries(entries, memory_type)
         path.write_text(text, encoding="utf-8")
 
-    def _parse_file(self, path: Path, memory_type: str) -> List[MemoryEntry]:
+    def _parse_file(self, path: Path, memory_type: str) -> list[MemoryEntry]:
         """解析 .md 文件为 MemoryEntry 列表"""
         text = path.read_text(encoding="utf-8")
         entries = []
@@ -314,7 +308,7 @@ class MemoryManager:
             date_match = re.match(r"^\[(\d{4}-\d{2}-\d{2})\]\s*", content)
             if date_match:
                 created_at = date_match.group(1)
-                content = content[date_match.end():].strip()
+                content = content[date_match.end() :].strip()
 
             # 解析状态后缀 [OPEN] / [RESOLVED]
             resolved_at = None
@@ -329,19 +323,21 @@ class MemoryManager:
             tag_match = re.search(r"#\s*tags:\s*([^#]+)$", content)
             if tag_match:
                 tags = [t.strip() for t in tag_match.group(1).split(",") if t.strip()]
-                content = content[:tag_match.start()].strip()
+                content = content[: tag_match.start()].strip()
 
-            entries.append(MemoryEntry(
-                content=content,
-                memory_type=memory_type,
-                created_at=created_at,
-                resolved_at=resolved_at,
-                tags=tags,
-            ))
+            entries.append(
+                MemoryEntry(
+                    content=content,
+                    memory_type=memory_type,
+                    created_at=created_at,
+                    resolved_at=resolved_at,
+                    tags=tags,
+                )
+            )
 
         return entries
 
-    def _render_entries(self, entries: List[MemoryEntry], memory_type: str) -> str:
+    def _render_entries(self, entries: list[MemoryEntry], memory_type: str) -> str:
         """将 MemoryEntry 列表渲染为 .md 文件"""
         lines = [f"# {memory_type.capitalize()}"]
         if not entries:
@@ -417,4 +413,3 @@ class MemoryManager:
         if not a_set or not b_set:
             return 0.0
         return len(a_set & b_set) / len(a_set | b_set)
-

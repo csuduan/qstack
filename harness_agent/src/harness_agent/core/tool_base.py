@@ -7,24 +7,27 @@
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Callable, Optional
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
 class ToolDefinition:
     """工具定义（用于 LLM tool_use）"""
+
     name: str
     description: str
-    input_schema: Dict[str, Any]
+    input_schema: dict[str, Any]
 
 
 @dataclass
 class ToolResult:
     """工具执行结果"""
+
     content: str
     success: bool = True
-    error: Optional[str] = None
+    error: str | None = None
 
     def __str__(self) -> str:
         if not self.success and self.error:
@@ -54,32 +57,34 @@ class ToolRegistry:
     """
 
     def __init__(self):
-        self._tools: Dict[str, BaseTool] = {}
-        self._handlers: Dict[str, Callable] = {}
+        self._tools: dict[str, BaseTool] = {}
+        self._handlers: dict[str, Callable] = {}
 
     def register(self, tool: BaseTool) -> None:
         """注册一个工具"""
         self._tools[tool.definition.name] = tool
         self._handlers[tool.definition.name] = tool.execute
 
-    def get(self, name: str) -> Optional[BaseTool]:
+    def get(self, name: str) -> BaseTool | None:
         """按名称获取工具"""
         return self._tools.get(name)
 
-    def get_handler(self, name: str) -> Optional[Callable]:
+    def get_handler(self, name: str) -> Callable | None:
         """按名称获取工具处理器"""
         return self._handlers.get(name)
 
-    def get_definitions(self) -> list[Dict[str, Any]]:
+    def get_definitions(self) -> list[dict[str, Any]]:
         """获取所有工具定义（用于 LLM 的 tools 参数）"""
         defs = []
         for tool in self._tools.values():
             d = tool.definition
-            defs.append({
-                "name": d.name,
-                "description": d.description,
-                "input_schema": d.input_schema,
-            })
+            defs.append(
+                {
+                    "name": d.name,
+                    "description": d.description,
+                    "input_schema": d.input_schema,
+                }
+            )
         return defs
 
     def dispatch(self, name: str, **kwargs) -> ToolResult:
@@ -99,16 +104,13 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if not tool:
             from .exceptions import ToolNotFoundError
+
             raise ToolNotFoundError(f"Unknown tool: {name}")
 
         try:
             return tool.execute(**kwargs)
         except Exception as e:
-            return ToolResult(
-                content="",
-                success=False,
-                error=str(e)
-            )
+            return ToolResult(content="", success=False, error=str(e))
 
     def list_tools(self) -> list[str]:
         """列出所有已注册工具名称"""

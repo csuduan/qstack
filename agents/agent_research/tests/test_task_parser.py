@@ -2,8 +2,6 @@
 Tests for agent_research.task_parser
 """
 
-import pytest
-
 from agents.agent_research.task_parser import TaskParser
 
 

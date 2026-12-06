@@ -9,16 +9,18 @@ agent_deploy 工作流编排
 """
 
 import argparse
-import os
+import time
 from pathlib import Path
-from typing import Optional
 
 import yaml
+from agent_bus.bus import ZeroMQBus
+from agent_bus.channels import DEPLOY_STATUS, SUPERVISOR_TASK
+from agent_bus.envelope import MessageEnvelope, Priority
 
+from .approval_engine import ParameterUpdatePolicy
 from .code_review import CodeReviewer, ReviewResult
-from .pipeline import DeploymentPipeline, DeployStage
-from .approval_engine import ParameterUpdatePolicy, ApprovalResult
 from .config_center import ConfigCenter, ConfigEntry
+from .pipeline import DeploymentPipeline, DeployStage
 
 
 class DeployWorkflow:
@@ -26,9 +28,9 @@ class DeployWorkflow:
 
     def __init__(
         self,
-        strategies_dir: Optional[Path] = None,
-        config_center: Optional[ConfigCenter] = None,
-        pipeline: Optional[DeploymentPipeline] = None,
+        strategies_dir: Path | None = None,
+        config_center: ConfigCenter | None = None,
+        pipeline: DeploymentPipeline | None = None,
     ):
         self.strategies_dir = strategies_dir or Path("/opt/dev/qstack/strategies")
         self.config_center = config_center or ConfigCenter()
@@ -41,7 +43,7 @@ class DeployWorkflow:
         strategy_dir = self.strategies_dir / strategy_name
         result = self.reviewer.review(strategy_dir)
 
-        state = self.pipeline.start_review(strategy_name)
+        self.pipeline.start_review(strategy_name)
         if result.passed:
             self.pipeline.complete_review(strategy_name, passed=True)
         else:
@@ -99,13 +101,87 @@ class DeployWorkflow:
 
         return f"参数更新已{approval.decision}: {approval.changed_fields}"
 
-    def get_params(self, strategy_name: str) -> Optional[ConfigEntry]:
+    def get_params(self, strategy_name: str) -> ConfigEntry | None:
         """获取当前生效参数"""
         return self.config_center.get_config(strategy_name)
 
     def list_versions(self, strategy_name: str) -> list:
         """列出参数版本"""
         return self.config_center.list_versions(strategy_name)
+
+
+def service_main():
+    """deploy Agent 服务入口：监听 supervisor 任务并执行部署/回滚/参数热更。"""
+    parser = argparse.ArgumentParser(description="agent_deploy 服务入口")
+    parser.add_argument("--strategies-dir", default="/opt/dev/qstack/strategies", help="策略目录")
+    parser.add_argument("--transport", default="ipc", choices=["ipc", "tcp"], help="Agent Bus 传输方式")
+    args = parser.parse_args()
+
+    workflow = DeployWorkflow(strategies_dir=Path(args.strategies_dir))
+
+    bus = ZeroMQBus(agent_name="deploy", transport=args.transport)
+    bus.bind()
+    bus.subscribe(SUPERVISOR_TASK, "supervisor", lambda env: _handle_supervisor_task(env, workflow, bus))
+    bus.start()
+
+    try:
+        while True:
+            time.sleep(1)
+    finally:
+        bus.stop()
+
+
+def _handle_supervisor_task(
+    envelope: MessageEnvelope,
+    workflow: DeployWorkflow,
+    bus: ZeroMQBus,
+) -> None:
+    """处理 supervisor 下发的部署任务。"""
+    payload = envelope.payload
+    action = payload.get("action", "")
+    strategy_name = payload.get("strategy_name", "")
+
+    response: dict = {"task_id": envelope.msg_id, "action": action, "strategy_name": strategy_name}
+    try:
+        if action == "review":
+            result = workflow.review(strategy_name)
+            response["passed"] = result.passed
+            response["issues"] = [{"tool": i.tool, "severity": i.severity, "message": i.message} for i in result.issues]
+        elif action == "deploy":
+            skip_paper = payload.get("skip_paper", False)
+            msg = workflow.deploy(strategy_name, skip_paper=skip_paper)
+            response["message"] = msg
+        elif action == "rollback":
+            msg = workflow.rollback(strategy_name)
+            response["message"] = msg
+        elif action == "update_params":
+            params = payload.get("params", {})
+            msg = workflow.update_params(
+                strategy_name,
+                params,
+                changed_by=payload.get("changed_by", "supervisor"),
+                change_reason=payload.get("change_reason", ""),
+                force=payload.get("force", False),
+            )
+            response["message"] = msg
+        elif action == "get_params":
+            entry = workflow.get_params(strategy_name)
+            response["params"] = entry.params if entry else {}
+        else:
+            response["error"] = f"未知 action: {action}"
+    except Exception as exc:
+        response["error"] = str(exc)
+
+    bus.publish(
+        DEPLOY_STATUS,
+        MessageEnvelope.create(
+            source="deploy",
+            channel=DEPLOY_STATUS,
+            payload=response,
+            correlation_id=envelope.msg_id,
+            priority=Priority.P0 if response.get("error") else Priority.P2,
+        ),
+    )
 
 
 def main():

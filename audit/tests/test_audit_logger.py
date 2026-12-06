@@ -19,7 +19,7 @@ def logger():
 
 
 def test_log_and_read(logger):
-    entry = logger.log("agent_research", "submit_strategy", "rb_test", {"sharpe": 1.2})
+    _ = logger.log("agent_research", "submit_strategy", "rb_test", {"sharpe": 1.2})
     logs = logger.read_logs()
 
     assert len(logs) == 1

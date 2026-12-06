@@ -6,22 +6,23 @@
 """
 
 import json
-import time
 import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
-from dataclasses import dataclass, asdict
 
-from .message_bus import MessageBus, Message
+from .message_bus import Message, MessageBus
 
 
 @dataclass
 class Teammate:
     """队友信息"""
+
     name: str
     role: str
     status: str = "idle"  # idle | working | shutdown
-    current_task: Optional[str] = None
+    current_task: str | None = None
     last_heartbeat: float = 0
     stats: dict = None
 
@@ -45,9 +46,9 @@ class TeamManager:
         self.team_dir.mkdir(parents=True, exist_ok=True)
         self.bus = bus
         self.config_path = team_dir / "team_config.json"
-        self.members: Dict[str, Teammate] = {}
-        self._shutdown_requests: Dict[str, dict] = {}
-        self._plan_requests: Dict[str, dict] = {}
+        self.members: dict[str, Teammate] = {}
+        self._shutdown_requests: dict[str, dict] = {}
+        self._plan_requests: dict[str, dict] = {}
         self._lock = threading.Lock()
         self._load_config()
 
@@ -94,29 +95,31 @@ class TeamManager:
         """心跳更新"""
         self.update_status(name, self.members.get(name, Teammate(name, "")).status)
 
-    def get_members(self, status: str = None) -> List[Teammate]:
+    def get_members(self, status: str = None) -> list[Teammate]:
         """获取队友列表"""
         members = list(self.members.values())
         if status:
             members = [m for m in members if m.status == status]
         return members
 
-    def get_idle_members(self) -> List[Teammate]:
+    def get_idle_members(self) -> list[Teammate]:
         """获取空闲队友"""
         return self.get_members("idle")
 
-    def check_health(self) -> List[dict]:
+    def check_health(self) -> list[dict]:
         """健康检查：返回超时的队友"""
         now = time.time()
         unhealthy = []
         for m in self.members.values():
             if now - m.last_heartbeat > self.HEARTBEAT_TIMEOUT and m.status != "shutdown":
-                unhealthy.append({
-                    "name": m.name,
-                    "status": m.status,
-                    "last_heartbeat": m.last_heartbeat,
-                    "seconds_since": now - m.last_heartbeat,
-                })
+                unhealthy.append(
+                    {
+                        "name": m.name,
+                        "status": m.status,
+                        "last_heartbeat": m.last_heartbeat,
+                        "seconds_since": now - m.last_heartbeat,
+                    }
+                )
         return unhealthy
 
     def request_shutdown(self, target: str, requester: str = "supervisor") -> str:

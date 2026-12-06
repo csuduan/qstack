@@ -6,8 +6,6 @@ Agent 端通过 HTTP 与回测引擎服务通信
 
 import json
 import time
-from typing import Optional, Dict, Any
-from pathlib import Path
 
 import httpx
 
@@ -29,7 +27,7 @@ class BacktestEngineClient:
         self,
         base_url: str = "http://localhost:8080",
         timeout: float = 30.0,
-        bg_manager: Optional[BackgroundManager] = None,
+        bg_manager: BackgroundManager | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
@@ -79,17 +77,13 @@ class BacktestEngineClient:
 
     def get_status(self, job_id: str) -> dict:
         """获取任务状态"""
-        resp = self._client.get(
-            f"{self.base_url}/api/v1/backtest/{job_id}/status"
-        )
+        resp = self._client.get(f"{self.base_url}/api/v1/backtest/{job_id}/status")
         resp.raise_for_status()
         return resp.json()
 
     def get_result(self, job_id: str) -> dict:
         """获取回测结果"""
-        resp = self._client.get(
-            f"{self.base_url}/api/v1/backtest/{job_id}/result"
-        )
+        resp = self._client.get(f"{self.base_url}/api/v1/backtest/{job_id}/result")
         resp.raise_for_status()
         return resp.json()
 
@@ -153,9 +147,7 @@ class BacktestEngineClient:
 
     def get_optimize_result(self, job_id: str) -> dict:
         """获取优化结果"""
-        resp = self._client.get(
-            f"{self.base_url}/api/v1/optimize/{job_id}/result"
-        )
+        resp = self._client.get(f"{self.base_url}/api/v1/optimize/{job_id}/result")
         resp.raise_for_status()
         return resp.json()
 
@@ -175,9 +167,9 @@ class BacktestEngineClient:
 
         return self.bg_manager.submit(
             command=f"python -c 'import harness_agent.core.backtest_client as c; "
-                    f"client = c.BacktestEngineClient(\"{self.base_url}\"); "
-                    f"r = client.submit_backtest(**{kwargs!r}); "
-                    f"print(r)'"
+            f'client = c.BacktestEngineClient("{self.base_url}"); '
+            f"r = client.submit_backtest(**{kwargs!r}); "
+            f"print(r)'"
         )
 
     def health_check(self) -> bool:

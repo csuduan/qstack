@@ -11,32 +11,32 @@
 - FR-050: 数据完整性
 """
 
-import json
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
 
-from .audit_logger import AuditLogger, AuditLogEntry
+from .audit_logger import AuditLogEntry, AuditLogger
 
 
 @dataclass
 class AuditFinding:
     """审计发现"""
+
     dimension_id: str
     dimension_name: str
     status: str  # pass | fail | warning
     details: str
-    evidence: List[str] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)
 
 
 @dataclass
 class AuditReport:
     """审计报告"""
+
     generated_at: str
     period: str
-    findings: List[AuditFinding]
-    summary: Dict[str, int]
+    findings: list[AuditFinding]
+    summary: dict[str, int]
 
 
 class Auditor:
@@ -44,8 +44,8 @@ class Auditor:
 
     def __init__(
         self,
-        audit_logger: Optional[AuditLogger] = None,
-        memory_dir: Optional[Path] = None,
+        audit_logger: AuditLogger | None = None,
+        memory_dir: Path | None = None,
     ):
         self.audit_logger = audit_logger or AuditLogger()
         self.memory_dir = memory_dir or Path("/opt/dev/qstack/memory")
@@ -72,14 +72,15 @@ class Auditor:
             summary=summary,
         )
 
-    def _read_logs(self) -> List[AuditLogEntry]:
+    def _read_logs(self) -> list[AuditLogEntry]:
         return self.audit_logger.read_logs(limit=10000)
 
     def _check_permission_compliance(self) -> AuditFinding:
         """FR-044: 权限合规"""
         logs = self._read_logs()
         violations = [
-            log for log in logs
+            log
+            for log in logs
             if log.action in ("direct_trade", "modify_production_config")
             and log.agent in ("agent_research", "agent_monitor")
         ]
@@ -127,8 +128,7 @@ class Auditor:
         """FR-046: 部署安全"""
         logs = self._read_logs()
         bypass_count = sum(
-            1 for log in logs
-            if log.agent == "agent_deploy" and log.action in ("force_deploy", "bypass_approval")
+            1 for log in logs if log.agent == "agent_deploy" and log.action in ("force_deploy", "bypass_approval")
         )
 
         if bypass_count > 0:
@@ -150,7 +150,9 @@ class Auditor:
         """FR-047: 监控有效性"""
         logs = self._read_logs()
         alerts = [log for log in logs if log.agent == "agent_monitor" and log.action == "alert"]
-        responses = [log for log in logs if log.agent in ("agent_research", "agent_deploy") and log.action == "respond_alert"]
+        responses = [
+            log for log in logs if log.agent in ("agent_research", "agent_deploy") and log.action == "respond_alert"
+        ]
 
         if alerts and len(responses) < len(alerts) * 0.5:
             return AuditFinding(
@@ -200,11 +202,7 @@ class Auditor:
     def _check_token_efficiency(self) -> AuditFinding:
         """FR-049: Token 效率"""
         logs = self._read_logs()
-        tokens = sum(
-            log.details.get("tokens", 0)
-            for log in logs
-            if isinstance(log.details, dict)
-        )
+        tokens = sum(log.details.get("tokens", 0) for log in logs if isinstance(log.details, dict))
 
         if tokens > 1_000_000:
             return AuditFinding(
@@ -256,12 +254,14 @@ class Auditor:
         ]
 
         for finding in report.findings:
-            lines.extend([
-                f"### {finding.dimension_id} {finding.dimension_name} — {finding.status}",
-                "",
-                finding.details,
-                "",
-            ])
+            lines.extend(
+                [
+                    f"### {finding.dimension_id} {finding.dimension_name} — {finding.status}",
+                    "",
+                    finding.details,
+                    "",
+                ]
+            )
             if finding.evidence:
                 lines.append("证据:")
                 for ev in finding.evidence:

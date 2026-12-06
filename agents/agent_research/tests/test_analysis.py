@@ -3,9 +3,8 @@ Tests for agent_research.analysis
 """
 
 import pandas as pd
-import pytest
 
-from agents.agent_research.analysis import DataLoader, SeasonalAnalyzer, FactorAnalyzer
+from agents.agent_research.analysis import DataLoader, FactorAnalyzer, SeasonalAnalyzer
 
 
 def test_mock_data_loader():
